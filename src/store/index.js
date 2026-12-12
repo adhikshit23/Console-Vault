@@ -1,49 +1,16 @@
 import { configureStore } from "@reduxjs/toolkit";
-import cartReducer, { CART_KEY, SAVED_CART_KEY } from "./cartSlice";
-import catalogReducer from "./catalogSlice";
-import ordersReducer, { ORDERS_KEY } from "./ordersSlice";
-
-export const store = configureStore({
-  reducer: { cart: cartReducer, catalog: catalogReducer, orders: ordersReducer },
-});
-
-let last = {
-  cart: null,
-  saved: null,
-  orders: null,
-};
-
+import cart, { CART_KEY, SAVED_CART_KEY } from "./cartSlice.js";
+import { write } from "../utils/storage.js";
+export const store = configureStore({ reducer: { cart } });
+let previous = store.getState().cart;
 store.subscribe(() => {
-  const { cart, orders } = store.getState();
-
-  try {
-    if (cart.items !== last.cart) {
-      localStorage.setItem(
-        CART_KEY,
-        JSON.stringify(cart.items)
-      );
-    }
-
-    if (cart.savedItems !== last.saved) {
-      localStorage.setItem(
-        SAVED_CART_KEY,
-        JSON.stringify(cart.savedItems)
-      );
-    }
-
-    if (orders.list !== last.orders) {
-      localStorage.setItem(
-        ORDERS_KEY,
-        JSON.stringify(orders.list)
-      );
-    }
-  } catch {
-    // Keep the application working if storage is unavailable
+  const current = store.getState().cart;
+  for (const [field, key] of [
+    ["items", CART_KEY],
+    ["savedItems", SAVED_CART_KEY],
+  ]) {
+    if (previous[field] !== current[field] && !write(key, current[field]))
+      window.dispatchEvent(new Event("storage-unavailable"));
   }
-
-  last = {
-    cart: cart.items,
-    saved: cart.savedItems,
-    orders: orders.list,
-  };
+  previous = current;
 });

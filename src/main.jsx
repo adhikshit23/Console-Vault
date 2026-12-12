@@ -1,20 +1,26 @@
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
-import { HashRouter } from "react-router-dom";
+import { BrowserRouter } from "react-router-dom";
 import { store } from "./store";
 import { AuthProvider } from "./context/AuthContext";
 import { UIProvider } from "./context/UIContext";
 import App from "./App";
-import "./styles/forms.css";
+import "./styles/system.css";
+import "./styles/store.css";
+import "./styles/motion.css";
 
+// Preserve old bookmarks without treating arbitrary hashes as redirect URLs.
+if (location.pathname === "/" && /^#\/[\w-]*(\?[^#]*)?$/.test(location.hash)) {
+  history.replaceState(null, "", location.hash.slice(1));
+}
 createRoot(document.getElementById("root")).render(
   <Provider store={store}>
-    <HashRouter>
+    <BrowserRouter>
       <AuthProvider>
         <UIProvider>
           <App />
         </UIProvider>
       </AuthProvider>
-    </HashRouter>
-  </Provider>
+    </BrowserRouter>
+  </Provider>,
 );

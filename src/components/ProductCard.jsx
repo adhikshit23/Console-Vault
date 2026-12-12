@@ -1,47 +1,110 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useRef, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { Heart, Plus, Check, ShoppingBag } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
-import { addItem, selectCartItems } from "../store/cartSlice";
-import { makeProduct } from "../utils/product";
+import { addItem, toggleSaved } from "../store/cartSlice";
 import { useUI } from "../context/UIContext";
+import {
+  rupees,
+  isGame,
+  labels,
+  quantityLimit,
+  productPath,
+} from "../utils/product";
 
-function ProductCard({ product, index, highlight }) {
-  const dispatch = useDispatch();
-  const { showMessage } = useUI();
-  const item = makeProduct(product, "game");
-  const inCart = useSelector((s) => selectCartItems(s).some((i) => i.id === item.id));
-
+export function Add({ product, full = false }) {
+  const { showMessage } = useUI(),
+    dispatch = useDispatch();
+  const qty = useSelector(
+    (s) => s.cart.items.find((i) => i.id === product.id)?.qty || 0,
+  );
+  return (
+    <button
+      className={full ? "primary" : "icon add"}
+      aria-label={
+        full
+          ? "Add to cart, " + product.title
+          : "Add " + product.title + " to cart"
+      }
+      disabled={qty >= quantityLimit}
+      title={qty >= quantityLimit ? "Cart limit reached" : "Add to cart"}
+      onClick={() => {
+        dispatch(addItem(product.id));
+        showMessage(product.title + " added to cart");
+      }}
+    >
+      {full ? (
+        <>
+          <ShoppingBag />
+          Add to cart
+        </>
+      ) : qty ? (
+        <Check />
+      ) : (
+        <Plus />
+      )}
+    </button>
+  );
+}
+export function Save({ product, full = false }) {
+  const { showMessage } = useUI(),
+    dispatch = useDispatch();
+  const saved = useSelector((s) =>
+    s.cart.savedItems.some((i) => i.id === product.id),
+  );
+  return (
+    <button
+      aria-label={(saved ? "Unsave " : "Save ") + product.title}
+      aria-pressed={saved}
+      className={full ? "saveProduct" : "icon heart"}
+      onClick={() => {
+        dispatch(toggleSaved(product.id));
+        showMessage(saved ? "Removed from saved items" : "Saved for later");
+      }}
+    >
+      <Heart fill={saved ? "currentColor" : "none"} />
+      {full && (saved ? "Saved" : "Save")}
+    </button>
+  );
+}
+function ProductCard({ product, highlight }) {
   const ref = useRef(null);
   useEffect(() => {
-    const el = ref.current;
-    const t = setTimeout(() => {
-      el?.classList.add("is-visible");
-      setTimeout(() => el && (el.style.transitionDelay = ""), 500);
-    }, 50);
-    return () => clearTimeout(t);
-  }, []);
-
-  const add = () => {
-    dispatch(addItem(item));
-    showMessage(inCart ? `Added another "${item.name}" to cart` : `Added "${item.name}" to cart`, "success");
-  };
-
+    if (highlight) {
+      ref.current.scrollIntoView({ block: "center", inline: "nearest" });
+      ref.current.focus({ preventScroll: true });
+    }
+  }, [highlight]);
   return (
     <article
       ref={ref}
-      className={`game-card reveal${highlight ? " search-highlight" : ""}`}
-      style={{ transitionDelay: `${(index % 4) * 60}ms` }}
-      data-title={product.title}
+      tabIndex={highlight ? -1 : undefined}
+      className={"product glass" + (highlight ? " highlighted" : "")}
     >
-      <img src={product.image} alt={product.title} />
-      <div className="game-info">
-        <h2>{product.title}</h2>
-        <div className="price">{product.price}</div>
-        <button type="button" className={`game-add-btn${inCart ? " added" : ""}`} onClick={add}>
-          {inCart ? "✓ Added to Cart" : "Add to Cart"}
-        </button>
+      <div className={isGame(product) ? "boxart" : "photo"}>
+        <img
+          loading="lazy"
+          decoding="async"
+          width="360"
+          height="480"
+          src={product.image}
+          alt={product.title}
+        />
+        <Save product={product} />
+      </div>
+      <div className="productInfo">
+        <small>{labels[product.category]}</small>
+        <h3>
+          <Link className="cardLink" to={productPath(product)}>
+            {product.title}
+          </Link>
+        </h3>
+        <div className="between">
+          <strong>{rupees(product.price)}</strong>
+          <Add product={product} />
+        </div>
       </div>
     </article>
   );
 }
-
 export default memo(ProductCard);

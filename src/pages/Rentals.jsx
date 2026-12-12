@@ -1,22 +1,446 @@
-import { useEffect, useRef } from "react";
-import Html from "../components/Html";
+import { useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { MapPin, Gamepad2, Minus, Plus } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 import { useUI } from "../context/UIContext";
-import rentalsHtml from "../content/rentals.html?raw";
-import rentalsScript from "../content/rentals-script.txt?raw";
+import { seeds } from "../data/rentals";
+import { byId, productPath, rupees } from "../utils/product";
+import { records, write } from "../utils/storage";
+import Field from "../components/Field";
+import Dialog from "../components/Dialog";
+import { DetailView, Facts } from "../components/DetailView";
+import NotFound from "./NotFound";
 
-const body = rentalsScript
-  .replace(/^\s*document\.addEventListener\("DOMContentLoaded",\s*\(\)\s*=>\s*\{/, "")
-  .replace(/\}\);\s*$/, "")
-  .replace(/window\.showMessage/g, "showMessage")
-  .replace('window.location.hash === "#list"', 'window.location.hash.includes("tab=list")');
-
+const types = ["PS5", "PS4", "Xbox", "Switch", "PC", "Other"];
+const amounts = [
+  ["hourlyRate", "Hourly rate (₹)", 250, 1, 100000],
+  ["minHours", "Minimum hours", 2, 1, 168],
+  ["includedControllers", "Included controllers", 1, 1, 12],
+  ["extraControllerPrice", "Per extra controller (₹)", 100, 0, 10000],
+  ["deposit", "Refundable deposit (₹)", 1000, 0, 1000000],
+];
+const listed = "consolevault_rental_listings",
+  requested = "consolevault_rental_bookings";
+const strings = (item, keys) => keys.every((k) => typeof item[k] === "string");
+const validListing = (item) =>
+  !item.id.startsWith("RENT-SEED-") &&
+  strings(item, [
+    "consoleName",
+    "city",
+    "condition",
+    "ownerName",
+    "delivery",
+    "type",
+  ]) &&
+  types.includes(item.type) &&
+  amounts.every(
+    ([k, , , min, max]) =>
+      Number.isInteger(item[k]) && item[k] >= min && item[k] <= max,
+  );
+const validBooking = (item) =>
+  strings(item, ["consoleName", "renterDate"]) &&
+  [item.total, item.hours, item.extraControllers].every(Number.isSafeInteger);
+const phone = {
+  type: "tel",
+  label: "Sample phone number",
+  pattern: "(?:[+]91[ ]?)?[0-9]{10}",
+  title: "Use ten digits with an optional +91 prefix.",
+  placeholder: "0000000000",
+  autoComplete: "off",
+};
+function Listing({ save, name }) {
+  function submit(event) {
+    event.preventDefault();
+    const row = Object.fromEntries(new FormData(event.currentTarget));
+    for (const key in row) row[key] = row[key].trim();
+    for (const [k] of amounts) row[k] = Number(row[k]);
+    delete row.phone;
+    save({ ...row, id: crypto.randomUUID() });
+  }
+  return (
+    <form className="glass panel stack" onSubmit={submit}>
+      <h2>List your console</h2>
+      <div className="pair">
+        <Field name="consoleName" label="Console name" maxLength={90} />
+        <Field name="type" label="Console type" options={types} />
+        <Field
+          name="condition"
+          label="Condition"
+          options={["Good", "Like New", "Excellent", "Fair"]}
+        />
+        <Field name="city" label="City or area" maxLength={70} />
+        {amounts.map(([key, label, value, min, max]) => (
+          <Field
+            key={key}
+            name={key}
+            label={label}
+            type="number"
+            min={min}
+            max={max}
+            defaultValue={value}
+          />
+        ))}
+        <Field
+          name="delivery"
+          label="Handover"
+          options={["Pickup Only", "Can Deliver", "Both"]}
+        />
+        <Field
+          name="ownerName"
+          label="Display name"
+          defaultValue={name}
+          maxLength={70}
+        />
+        <Field name="phone" {...phone} />
+      </div>
+      <Field
+        name="notes"
+        label="Notes (optional)"
+        type="textarea"
+        required={false}
+        maxLength={400}
+      />
+      <button className="primary">List my console</button>
+    </form>
+  );
+}
+function Stepper({ label, value, onChange, min, max }) {
+  return (
+    <div className="between">
+      <span>{label}</span>
+      <div className="row">
+        <button
+          type="button"
+          className="icon"
+          disabled={value <= min}
+          aria-label={"Decrease " + label}
+          onClick={() => onChange(value - 1)}
+        >
+          <Minus />
+        </button>
+        <strong>{value}</strong>
+        <button
+          type="button"
+          className="icon"
+          disabled={value >= max}
+          aria-label={"Increase " + label}
+          onClick={() => onChange(value + 1)}
+        >
+          <Plus />
+        </button>
+      </div>
+    </div>
+  );
+}
+function Booking({ item, close, save, name }) {
+  const [hours, h] = useState(item.minHours),
+    [extra, x] = useState(0),
+    [date, setDate] = useState("");
+  const subtotal = hours * item.hourlyRate,
+    addons = extra * item.extraControllerPrice;
+  const today = new Date();
+  const minDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10);
+  function submit(e) {
+    e.preventDefault();
+    const renterDate = new FormData(e.currentTarget).get("date");
+    save({
+      id: crypto.randomUUID(),
+      consoleName: item.consoleName,
+      hours,
+      extraControllers: extra,
+      total: subtotal + addons,
+      renterDate,
+    });
+    setDate(renterDate);
+  }
+  return (
+    <Dialog title={item.consoleName} close={close}>
+      {date ? (
+        <div className="stack" role="status">
+          <h3>Demo request saved</h3>
+          <p>
+            {date} · {hours} h · {extra} extra controllers ·{" "}
+            {rupees(subtotal + addons)} plus {rupees(item.deposit)} deposit
+          </p>
+          <p>No message was sent to {item.ownerName}.</p>
+          <button onClick={close}>Done</button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="stack">
+          <p>
+            {item.city} · {item.includedControllers} controller
+            {item.includedControllers === 1 ? "" : "s"} included ·{" "}
+            {item.minHours} h minimum
+          </p>
+          <Stepper
+            label="Hours"
+            value={hours}
+            onChange={h}
+            min={item.minHours}
+            max={168}
+          />
+          <Stepper
+            label="Extra controllers"
+            value={extra}
+            onChange={x}
+            min={0}
+            max={12}
+          />
+          <Field
+            label="Display name"
+            name="name"
+            defaultValue={name}
+            maxLength={70}
+          />
+          <Field name="phone" {...phone} />
+          <Field label="Preferred date" name="date" type="date" min={minDate} />
+          <small>
+            {rupees(subtotal)} rental + {rupees(addons)} controllers. Separate
+            deposit of {rupees(item.deposit)}.
+          </small>
+          <button className="primary">
+            Request rental · {rupees(subtotal + addons)}
+          </button>
+        </form>
+      )}
+    </Dialog>
+  );
+}
 export default function Rentals() {
-  const { showMessage } = useUI();
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    new Function("showMessage", body)(showMessage);
-  }, [showMessage]);
-  return <Html as="main" className="page-main" html={rentalsHtml} />;
+  const [params, set] = useSearchParams();
+  const { id } = useParams();
+  const list = params.get("tab") === "list";
+  const [items, setItems] = useState(() =>
+    records(listed, validListing).map(({ ownerPhone, ...item }) => item),
+  );
+  const [bookings, setBookings] = useState(() =>
+    records(requested, validBooking).map(
+      ({ id, consoleName, hours, extraControllers, total, renterDate }) => ({
+        id,
+        consoleName,
+        hours,
+        extraControllers,
+        total,
+        renterDate,
+      }),
+    ),
+  );
+  const [active, select] = useState(null),
+    [type, setType] = useState("All"),
+    [city, setCity] = useState("");
+  const { user } = useAuth(),
+    { showMessage } = useUI();
+  const inventory = [...items, ...seeds];
+  const matches = inventory.filter(
+    (item) =>
+      (type === "All" || item.type === type) &&
+      item.city.toLowerCase().includes(city.trim().toLowerCase()),
+  );
+  function persist(key, next, change) {
+    change(next);
+    if (!write(key, next))
+      showMessage(
+        "Storage unavailable. Changes will only last on this page.",
+        "error",
+      );
+    else showMessage(key === listed ? "Console listed" : "Demo request saved");
+  }
+  const booking = active && (
+    <Booking
+      item={active}
+      name={user?.name}
+      save={(row) => persist(requested, [row, ...bookings], setBookings)}
+      close={() => select(null)}
+    />
+  );
+  if (id) {
+    const item = inventory.find((row) => row.id === id);
+    if (!item) return <NotFound />;
+    const model = byId.get(item.catalogId);
+    return (
+      <DetailView
+        group="rentals"
+        label="Rentals"
+        title={item.consoleName}
+        visual={
+          <div className="rentalArt">
+            {model ? (
+              <img src={model.image} alt={model.title} />
+            ) : (
+              <>
+                <Gamepad2 aria-hidden="true" />
+                <strong>{item.type}</strong>
+              </>
+            )}
+            <span className="row">
+              <MapPin />
+              {item.city}
+            </span>
+          </div>
+        }
+      >
+        <span className="eyebrow detailCategory">
+          Hourly rental · {item.condition}
+        </span>
+        <h1>{item.consoleName}</h1>
+        <p>
+          Listed by {item.ownerName} in {item.city}.{" "}
+          {typeof item.notes === "string" && item.notes}
+        </p>
+        <Facts
+          rows={[
+            [
+              "Handover",
+              item.delivery === "Both" ? "Pickup or delivery" : item.delivery,
+            ],
+            [
+              "Minimum rental",
+              item.minHours + (item.minHours === 1 ? " hour" : " hours"),
+            ],
+            ["Included controllers", item.includedControllers],
+            ["Extra controller", rupees(item.extraControllerPrice)],
+            ["Refundable deposit", rupees(item.deposit)],
+          ]}
+        />
+        <div className="priceRow between">
+          <strong className="detailPrice">{rupees(item.hourlyRate)}/h</strong>
+          <small>
+            From {rupees(item.hourlyRate * item.minHours)} + deposit
+          </small>
+        </div>
+        <button className="primary" onClick={() => select(item)}>
+          <Gamepad2 /> Rent this console
+        </button>
+        {model && (
+          <Link to={productPath(model)}>View this model in the store</Link>
+        )}
+        <small>Demo requests stay on this device. No payment is taken.</small>
+        {booking}
+      </DetailView>
+    );
+  }
+  return (
+    <div className="stack section">
+      <div>
+        <h1>Console rentals</h1>
+        <p>
+          Explore hourly rates or list your own. This demo saves activity in
+          this browser. Use sample details.
+        </p>
+      </div>
+      <div className="row">
+        <Link className={"button " + (!list ? "primary" : "")} to="/rentals">
+          Browse rentals
+        </Link>
+        <Link className={"button " + (list ? "primary" : "")} to="?tab=list">
+          List a console
+        </Link>
+      </div>
+      {list ? (
+        <Listing
+          name={user?.name}
+          save={(row) => {
+            persist(listed, [row, ...items], setItems);
+            setType("All");
+            setCity("");
+            set({});
+          }}
+        />
+      ) : (
+        <>
+          <div className="between">
+            <div className="row">
+              {["All", ...types].map((t) => (
+                <button
+                  key={t}
+                  aria-pressed={t === type}
+                  onClick={() => setType(t)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <input
+              type="search"
+              className="compact"
+              aria-label="City or area"
+              placeholder="City or area"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+            />
+          </div>
+          <div className="tiles">
+            {matches.map((item) => (
+              <article className="glass panel stack listingCard" key={item.id}>
+                <div className="between">
+                  <span className="eyebrow">
+                    <MapPin />
+                    {item.city}
+                  </span>
+                  <small>{item.condition}</small>
+                </div>
+                <h2>
+                  <Link
+                    className="cardLink"
+                    to={"/rentals/" + encodeURIComponent(item.id)}
+                  >
+                    {item.consoleName}
+                  </Link>
+                </h2>
+                <small>
+                  {item.ownerName} ·{" "}
+                  {item.delivery === "Both"
+                    ? "Pickup or delivery"
+                    : item.delivery}
+                </small>
+                <p>
+                  {item.includedControllers} controller
+                  {item.includedControllers === 1 ? "" : "s"} included ·{" "}
+                  {rupees(item.extraControllerPrice)} per extra controller
+                  <br />
+                  {item.minHours} h minimum · {rupees(item.deposit)} deposit
+                </p>
+                {typeof item.notes === "string" && item.notes && (
+                  <small>{item.notes}</small>
+                )}
+                <button className="primary push" onClick={() => select(item)}>
+                  <Gamepad2 /> Rent · {rupees(item.hourlyRate)}/h
+                </button>
+              </article>
+            ))}
+          </div>
+          {!matches.length && (
+            <p role="status">No matches. Try a different city or console.</p>
+          )}
+        </>
+      )}
+      <section className="glass panel pair">
+        <div className="stack">
+          <h2>My listings ({items.length})</h2>
+          {!items.length && <p>No consoles listed yet.</p>}
+          {items.map((i) => (
+            <p key={i.id}>
+              <Link to={"/rentals/" + encodeURIComponent(i.id)}>
+                {i.consoleName}
+              </Link>{" "}
+              · {i.city} · {rupees(i.hourlyRate)}/h
+            </p>
+          ))}
+        </div>
+        <div className="stack">
+          <h2>My requests ({bookings.length})</h2>
+          {!bookings.length && <p>No rental requests yet.</p>}
+          {bookings.map((i) => (
+            <p key={i.id}>
+              {i.consoleName} · {i.renterDate} · {i.hours} h ·{" "}
+              {i.extraControllers} extra · {rupees(i.total)}
+            </p>
+          ))}
+        </div>
+      </section>
+      {booking}
+    </div>
+  );
 }

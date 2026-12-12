@@ -1,75 +1,242 @@
-import { useEffect, useRef } from "react";
-import Html from "../components/Html";
-import { useUI } from "../context/UIContext";
-import homeHtml from "../content/home.html?raw";
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  Timer,
+  Tag,
+} from "lucide-react";
+import { byId, rupees, productPath } from "../utils/product";
+import catalog from "../data/catalog";
+import ProductCard, { Add } from "../components/ProductCard";
+import { Sort, sortItems } from "./ProductList";
 
-export default function Home() {
-  const rootRef = useRef(null);
-  const { showMessage } = useUI();
-
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return undefined;
-    const cleanups = [];
-
-    const imageScroll = root.querySelector(".image-scroll");
-    if (imageScroll) {
-      let userScrolling = false;
-      let t;
-      const onScroll = () => {
-        userScrolling = true;
-        clearTimeout(t);
-        t = setTimeout(() => (userScrolling = false), 1500);
-      };
-      imageScroll.addEventListener("scroll", onScroll);
-      const iv = setInterval(() => {
-        if (userScrolling) return;
-        imageScroll.scrollBy({ left: 400, behavior: "smooth" });
-        if (imageScroll.scrollLeft + imageScroll.clientWidth >= imageScroll.scrollWidth) {
-          imageScroll.scrollTo({ left: 0, behavior: "smooth" });
-        }
-      }, 3000);
-      cleanups.push(() => { clearInterval(iv); clearTimeout(t); imageScroll.removeEventListener("scroll", onScroll); });
-    }
-
-    [["consolesScroll", "consolesPrev", "consolesNext"], ["pcHwScroll", "pcHwPrev", "pcHwNext"]].forEach(([s, p, n]) => {
-      const scroller = root.querySelector("#" + s);
-      const prev = root.querySelector("#" + p);
-      const next = root.querySelector("#" + n);
-      if (!scroller || !prev || !next) return;
-      const amount = () => Math.min(scroller.clientWidth * 0.8, 480);
-      const back = () => scroller.scrollBy({ left: -amount(), behavior: "smooth" });
-      const fwd = () => scroller.scrollBy({ left: amount(), behavior: "smooth" });
-      prev.addEventListener("click", back);
-      next.addEventListener("click", fwd);
-      cleanups.push(() => { prev.removeEventListener("click", back); next.removeEventListener("click", fwd); });
-    });
-
-    const title = root.querySelector(".games-section h2");
-    const grid = root.querySelector(".games-grid");
-    if (title && grid) {
-      let asc = true;
-      const onDbl = () => {
-        const cards = Array.from(grid.querySelectorAll(".game-card"));
-        cards.forEach((c) => c.classList.add("card-sorting"));
-        setTimeout(() => {
-          const price = (c) => parseInt(c.querySelector(".price").textContent.replace(/[₹,]/g, ""), 10);
-          cards.sort((a, b) => (asc ? price(a) - price(b) : price(b) - price(a)));
-          cards.forEach((c, i) => { c.style.transitionDelay = `${i * 60}ms`; grid.appendChild(c); c.classList.remove("card-sorting"); });
-          showMessage(asc ? "Sorted: Low to High" : "Sorted: High to Low", "success");
-          asc = !asc;
-          setTimeout(() => cards.forEach((c) => (c.style.transitionDelay = "")), cards.length * 60 + 550);
-        }, 300);
-      };
-      title.addEventListener("dblclick", onDbl);
-      cleanups.push(() => title.removeEventListener("dblclick", onDbl));
-    }
-    return () => cleanups.forEach((fn) => fn());
-  }, [showMessage]);
-
+const features = [
+  {
+    id: "976",
+    title: "PlayStation 5",
+    tag: "Featured console",
+    description:
+      "Standard Edition with 825 GB of storage and a DualSense wireless controller.",
+    path: "/consoles",
+    more: "All consoles",
+  },
+  {
+    id: "1086",
+    title: "DualSense",
+    tag: "Featured accessory",
+    description:
+      "Feel every moment with haptic feedback and adaptive triggers on PlayStation 5.",
+    path: "/accessories",
+    more: "Accessories",
+  },
+  {
+    id: "1716",
+    title: "Nintendo Switch",
+    tag: "Featured handheld",
+    description:
+      "Take your games anywhere with the OLED model and a pair of white Joy-Con controllers.",
+    path: "/consoles",
+    more: "All consoles",
+  },
+];
+function Hero() {
+  const [index, select] = useState(0);
+  const slide = features[index],
+    product = byId.get(slide.id);
   return (
-    <div ref={rootRef} style={{ display: "contents" }}>
-      <Html html={homeHtml} as="div" style={{ display: "contents" }} />
+    <section
+      className={"hero glass slide" + index}
+      aria-label="Featured products"
+      aria-roledescription="carousel"
+    >
+      {index === 0 ? (
+        <img
+          className="heroArt"
+          key={slide.id}
+          alt="PlayStation 5 and DualSense controller"
+          src="/cover.webp"
+          fetchPriority="high"
+        />
+      ) : (
+        <img
+          key={slide.id}
+          className="heroProduct"
+          src={product.image}
+          alt={product.title}
+        />
+      )}
+      <div className="heroCopy" aria-live="polite" key={index}>
+        <span className="flag">
+          <i />
+          {slide.tag}
+        </span>
+        <h1>
+          <Link className="cardLink" to={productPath(product)}>
+            {slide.title}
+          </Link>
+        </h1>
+        <p>{slide.description}</p>
+        <div className="heroPrice">{rupees(product.price)}</div>
+        <div className="row">
+          <Add full product={product} />
+          <Link className="button" to={slide.path}>
+            {slide.more}
+            <ArrowUpRight />
+          </Link>
+        </div>
+      </div>
+      <div className="between heroControls">
+        <div className="dots">
+          {features.map((feature, i) => (
+            <button
+              aria-label={"Show " + feature.title}
+              key={i}
+              aria-current={index === i ? "true" : undefined}
+              onClick={() => select(i)}
+            />
+          ))}
+        </div>
+        <div className="row">
+          <button
+            className="icon"
+            aria-label="Previous feature"
+            onClick={() =>
+              select((index + features.length - 1) % features.length)
+            }
+          >
+            <ChevronLeft />
+          </button>
+          <button
+            className="icon"
+            aria-label="Next feature"
+            onClick={() => select((index + 1) % features.length)}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+const featured = [
+  "s1817070",
+  "s1245620",
+  "s1091500",
+  "s1174180",
+  "s620",
+  "2787",
+  "s814380",
+  "s292030",
+  "s1086940",
+  "3963",
+  "4169",
+].map((id) => byId.get(id));
+function Shelf({ title, items, path, games = false }) {
+  const track = useRef(null);
+  const [order, sort] = useState("");
+  function move(dir) {
+    const el = track.current;
+    const step = el.children[1].offsetLeft - el.children[0].offsetLeft;
+    const last = el.scrollWidth - el.clientWidth;
+    el.scrollTo({
+      left:
+        dir > 0 && el.scrollLeft >= last - 2
+          ? 0
+          : dir < 0 && el.scrollLeft < 2
+            ? last
+            : el.scrollLeft + dir * step * 2,
+    });
+  }
+  return (
+    <section className="shelf reveal" aria-label={title}>
+      <div className="between">
+        <h2>{title}</h2>
+        <div className="row">
+          {games && (
+            <Sort
+              order={order}
+              change={(v) => {
+                sort(v);
+                track.current.scrollLeft = 0;
+              }}
+            />
+          )}
+          <Link to={path} className="more">
+            View all <ArrowRight />
+          </Link>
+          <div className="row arrows">
+            <button
+              className="icon"
+              aria-label={"Previous " + title}
+              onClick={() => move(-1)}
+            >
+              <ChevronLeft />
+            </button>
+            <button
+              className="icon"
+              aria-label={"Next " + title}
+              onClick={() => move(1)}
+            >
+              <ChevronRight />
+            </button>
+          </div>
+        </div>
+      </div>
+      <div ref={track} className="rail">
+        {sortItems(items, order).map((p) => (
+          <ProductCard key={p.id} product={p} />
+        ))}
+      </div>
+    </section>
+  );
+}
+const hardware = catalog.filter(
+  (p) => p.category === "console" || p.category === "accessory",
+);
+const pc = catalog.filter((p) => p.category === "pc");
+export default function Home() {
+  return (
+    <div className="home">
+      <Hero />
+      <Shelf title="Featured games" games path="/games" items={featured} />
+      <section className="pair promos reveal">
+        <article className="glass panel stack">
+          <Timer />
+          <h2>Rent a console</h2>
+          <p>
+            Find a PS5, Xbox or Switch by the hour. Check your city, pick a time
+            and add controllers.
+          </p>
+          <div className="row">
+            <Link className="button primary" to="/rentals">
+              Browse rentals
+            </Link>
+            <Link className="button" to="/rentals?tab=list">
+              List a console
+            </Link>
+          </div>
+        </article>
+        <article className="glass panel stack">
+          <Tag />
+          <h2>Sell your gear</h2>
+          <p>
+            Compare sample prices, get an estimate for your gear and manage your
+            local listings.
+          </p>
+          <Link className="button" to="/sell">
+            Get an estimate <ArrowRight />
+          </Link>
+        </article>
+      </section>
+      <Shelf
+        title="Consoles and accessories"
+        items={hardware}
+        path="/consoles?include=accessories"
+      />
+      <Shelf title="PC components" items={pc} path="/pc-components" />
     </div>
   );
 }

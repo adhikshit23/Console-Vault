@@ -1,146 +1,95 @@
-import { useEffect, useState } from "react";
-import {
-  MapContainer,
-  TileLayer,
-  Marker,
-  useMapEvents,
-} from "react-leaflet";
+import { useState, useEffect } from "react";
+import { MapContainer, TileLayer, Marker, useMapEvents } from "react-leaflet";
 import L from "leaflet";
+import iconUrl from "leaflet/dist/images/marker-icon.png";
+import iconRetinaUrl from "leaflet/dist/images/marker-icon-2x.png";
+import shadowUrl from "leaflet/dist/images/marker-shadow.png";
 import "leaflet/dist/leaflet.css";
 
-const markerIcon = new L.Icon({
-  iconUrl:
-    "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  iconRetinaUrl:
-    "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  shadowUrl:
-    "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
+const icon = L.icon({
+  iconUrl,
+  iconRetinaUrl,
+  shadowUrl,
   iconSize: [25, 41],
   iconAnchor: [12, 41],
 });
-
-function LocationMarker({ position, onSelect }) {
-  useMapEvents({
-    click(event) {
-      onSelect(event.latlng);
-    },
-  });
-
+const start = [30.3752, 76.7821];
+function Pin({ position, select }) {
+  useMapEvents({ click: (e) => select(e.latlng) });
   return (
     <Marker
-      position={position}
-      icon={markerIcon}
+      position={position || start}
+      icon={icon}
       draggable
-      eventHandlers={{
-        dragend(event) {
-          onSelect(event.target.getLatLng());
-        },
-      }}
+      eventHandlers={{ dragend: (e) => select(e.target.getLatLng()) }}
     />
   );
 }
-
 export default function AddressMap({ onAddressSelect }) {
-  const [position, setPosition] = useState({
-    lat: 30.3752,
-    lng: 76.7821,
-  });
-
-  const [loading, setLoading] = useState(false);
+  const [position, setPosition] = useState(null);
+  const [address, setAddress] = useState("");
   const [message, setMessage] = useState(
-    "Click on the map or drag the marker to select your location."
+    "Move the pin or choose a point on the map.",
   );
-
   useEffect(() => {
-    let cancelled = false;
-
-    async function getAddress() {
-      setLoading(true);
-      setMessage("Finding address...");
-
+    if (!position) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
       try {
-        const response = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${position.lat}&lon=${position.lng}`
+        const params = new URLSearchParams({
+          format: "jsonv2",
+          lat: position.lat,
+          lon: position.lng,
+        });
+        const res = await fetch(
+          "https://nominatim.openstreetmap.org/reverse?" + params,
+          { signal: controller.signal },
         );
-
-        if (!response.ok) {
-          throw new Error("Address lookup failed");
-        }
-
-        const data = await response.json();
-
-        if (cancelled) return;
-
-        if (data.display_name) {
-          onAddressSelect(data.display_name);
-          setMessage("Address found. Please verify it before ordering.");
-        } else {
-          setMessage("No address found for this location.");
+        const result = await res.json();
+        if (!res.ok || !result.display_name) throw Error();
+        if (!controller.signal.aborted) {
+          setAddress(result.display_name);
+          setMessage("Check the address before using it.");
         }
       } catch {
-        if (!cancelled) {
-          setMessage(
-            "Could not find the address. Please try another map location."
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted)
+          setMessage("Lookup unavailable. Type your address instead.");
       }
-    }
-
-    const timer = setTimeout(getAddress, 800);
-
+    }, 1050);
     return () => {
-      cancelled = true;
       clearTimeout(timer);
+      controller.abort();
     };
-  }, [position, onAddressSelect]);
-
-  function selectLocation(latlng) {
-    setPosition({
-      lat: latlng.lat,
-      lng: latlng.lng,
-    });
-  }
-
+  }, [position]);
   return (
-    <div style={{ margin: "16px 0 24px" }}>
-      <h4>Select Delivery Location</h4>
-
-      <p style={{ fontSize: 13, opacity: 0.8 }}>
-        Click on the map or move the pin to your delivery location.
-      </p>
-
+    <div className="stack">
       <MapContainer
-        center={[position.lat, position.lng]}
+        center={start}
         zoom={13}
-        style={{
-          height: 320,
-          width: "100%",
-          borderRadius: 12,
-          zIndex: 1,
-        }}
-        scrollWheelZoom
+        className="addressMap"
+        scrollWheelZoom={false}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-
-        <LocationMarker
+        <Pin
           position={position}
-          onSelect={selectLocation}
+          select={(p) => {
+            setAddress("");
+            setMessage("Looking up address…");
+            setPosition(p);
+          }}
         />
       </MapContainer>
-
-      <p role="status" style={{ fontSize: 13, marginTop: 10 }}>
-        {loading ? "Looking up address..." : message}
-      </p>
-
-      <small style={{ opacity: 0.7 }}>
-        Coordinates: {position.lat.toFixed(5)},{" "}
-        {position.lng.toFixed(5)}
+      <small role="status">
+        {message} {address}
       </small>
+      {address && (
+        <button type="button" onClick={() => onAddressSelect(address)}>
+          Use this address
+        </button>
+      )}
     </div>
   );
 }

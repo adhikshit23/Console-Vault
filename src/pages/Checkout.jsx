@@ -1,399 +1,188 @@
-import AddressMap from "../components/AddressMap";
-import { useCallback, useMemo, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { lazy, Suspense, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import PageShell from "../components/PageShell";
-import FormField from "../components/FormField";
-import { useForm } from "../hooks/useForm";
-import { email, minLength, required } from "../utils/validators";
+import { MapPin } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 import {
-  clearCart,
   selectCartItems,
   selectCartTotal,
+  clearCart,
 } from "../store/cartSlice";
-import { orderPlaced } from "../store/ordersSlice";
-import { useAuth } from "../context/AuthContext";
-import { rupees } from "../utils/product";
-
-const rules = {
-  name: [required("Full name")],
-  email: [required("Email"), email()],
-  address: [required("Address"), minLength(10, "Address")],
+import { rupees, productPath } from "../utils/product";
+import { request } from "../utils/api";
+import Field from "../components/Field";
+import Dialog from "../components/Dialog";
+const AddressMap = lazy(() => import("../components/AddressMap"));
+const options = {
+  upi: "UPI",
+  card: "Credit or debit card",
+  netbanking: "Net banking",
+  cod: "Cash on delivery",
 };
-
-const paymentMethods = [
-  { id: "upi", label: "UPI", detail: "Google Pay, PhonePe, Paytm" },
-  { id: "card", label: "Credit / Debit Card", detail: "Visa, Mastercard, RuPay" },
-  { id: "netbanking", label: "Net Banking", detail: "Demo online payment" },
-  { id: "cod", label: "Cash on Delivery", detail: "Pay when your order arrives" },
-];
-
 export default function Checkout() {
-  const items = useSelector(selectCartItems);
-  const total = useSelector(selectCartTotal);
-  const dispatch = useDispatch();
-  const navigate = useNavigate();
-  const { user } = useAuth();
-
-  const [paymentMethod, setPaymentMethod] = useState("upi");
-  const [showPayment, setShowPayment] = useState(false);
-  const [paymentError, setPaymentError] = useState("");
-
-  const initial = useMemo(
-    () => ({
-      name: user?.name || "",
-      email: user?.email || "",
-      address: "",
-    }),
-    [user]
-  );
-
-  const form = useForm(initial, rules);
-
-  const handleAddressSelect = useCallback(
-    (address) => {
-      form.setValues((previous) => ({
-        ...previous,
-        address,
-      }));
-    },
-    [form.setValues]
-  );
-
-  if (items.length === 0) return <Navigate to="/" replace />;
-
-  const placeOrder = (paymentStatus) => {
-    const orderId = "CV-" + Date.now().toString().slice(-8);
-
-    const order = {
-      id: orderId,
-      date: new Date().toISOString(),
-      items,
-      total,
-      status: "Processing",
-      paymentMethod,
-      paymentStatus,
-      customer: {
-        name: form.values.name,
-        email: form.values.email,
-        address: form.values.address,
-      },
-    };
-
-    dispatch(orderPlaced(order));
-    dispatch(clearCart());
-
-    navigate(
-      `/order-confirmation?id=${orderId}&payment=${encodeURIComponent(
-        paymentStatus
-      )}&method=${encodeURIComponent(paymentMethod)}`
-    );
-  };
-
-  const submit = form.handleSubmit(() => {
-    setPaymentError("");
-
-    if (paymentMethod === "cod") {
-      placeOrder("Pay on Delivery");
-    } else {
-      setShowPayment(true);
+  const { user } = useAuth(),
+    navigate = useNavigate(),
+    dispatch = useDispatch();
+  const items = useSelector(selectCartItems),
+    total = useSelector(selectCartTotal);
+  const [method, choose] = useState("upi"),
+    [address, setAddress] = useState(""),
+    [map, toggle] = useState(false);
+  const [dialog, show] = useState(false),
+    [error, setError] = useState(""),
+    [pending, setPending] = useState(false);
+  async function place() {
+    if (pending) return;
+    setPending(true);
+    setError("");
+    try {
+      const { id } = await request("orders", {
+        items: items.map(({ id, qty }) => ({ id, qty })),
+        method,
+      });
+      navigate("/order-confirmation?id=" + id, { replace: true });
+      dispatch(clearCart());
+    } catch (err) {
+      setError(err.message);
+      setPending(false);
     }
-  });
-
-  const paymentLabel =
-    paymentMethods.find((method) => method.id === paymentMethod)?.label ||
-    "UPI";
-
-  return (
-    <PageShell title="Checkout">
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
-          gap: 32,
-          alignItems: "start",
-        }}
-      >
-        {/* Billing information */}
-        <div>
-          <h3>Billing Information</h3>
-
-          <form
-            className="cv-form"
-            id="checkoutForm"
-            onSubmit={submit}
-            noValidate
-          >
-            <FormField
-              label="Full Name"
-              name="name"
-              id="chkName"
-              value={form.values.name}
-              error={form.errors.name}
-              onChange={form.handleChange}
-              onBlur={form.handleBlur}
-            />
-
-            <FormField
-              label="Email"
-              name="email"
-              id="chkEmail"
-              type="email"
-              value={form.values.email}
-              error={form.errors.email}
-              onChange={form.handleChange}
-              onBlur={form.handleBlur}
-            />
-
-            <FormField
-              label="Address"
-              name="address"
-              id="chkAddress"
-              as="textarea"
-              rows={3}
-              value={form.values.address}
-              error={form.errors.address}
-              onChange={form.handleChange}
-              onBlur={form.handleBlur}
-            />
-            <AddressMap onAddressSelect={handleAddressSelect} />
-            <h3 style={{ marginTop: 28 }}>Payment Method</h3>
-
-            <div style={{ display: "grid", gap: 12 }}>
-              {paymentMethods.map((method) => (
-                <label
-                  key={method.id}
-                  style={{
-                    display: "flex",
-                    gap: 12,
-                    alignItems: "center",
-                    padding: 16,
-                    border: `1px solid ${
-                      paymentMethod === method.id ? "#58b8d7" : "#444"
-                    }`,
-                    borderRadius: 10,
-                    cursor: "pointer",
-                    background:
-                      paymentMethod === method.id
-                        ? "rgba(88,184,215,0.10)"
-                        : "rgba(0,0,0,0.15)",
-                  }}
-                >
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value={method.id}
-                    checked={paymentMethod === method.id}
-                    onChange={() => {
-                      setPaymentMethod(method.id);
-                      setPaymentError("");
-                    }}
-                  />
-
-                  <span>
-                    <strong style={{ display: "block" }}>
-                      {method.id === "upi" && "📱 "}
-                      {method.id === "card" && "💳 "}
-                      {method.id === "netbanking" && "🏦 "}
-                      {method.id === "cod" && "💵 "}
-                      {method.label}
-                    </strong>
-
-                    <small style={{ opacity: 0.75 }}>
-                      {method.detail}
-                    </small>
-                  </span>
-                </label>
-              ))}
-            </div>
-
-            <button
-              type="submit"
-              className="cv-btn-primary"
-              style={{ marginTop: 24, width: "100%" }}
-            >
-              {paymentMethod === "cod"
-                ? "Place Order"
-                : `Continue to Payment · ${rupees(total)}`}
-            </button>
-          </form>
-        </div>
-
-        {/* Order summary */}
-        <div>
-          <h3>Order Summary</h3>
-
-          <div
-            id="checkoutSummary"
-            style={{
-              background: "rgba(0,0,0,0.2)",
-              padding: 20,
-              borderRadius: 12,
-            }}
-          >
-            <div style={{ display: "grid", gap: 14 }}>
-              {items.map((item) => (
-                <div
-                  key={item.id}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    borderBottom: "1px solid rgba(255,255,255,0.1)",
-                    paddingBottom: 12,
-                  }}
-                >
-                  <span>
-                    {item.name} × {item.qty || 1}
-                  </span>
-
-                  <strong>
-                    {rupees((item.qty || 1) * Number(item.price))}
-                  </strong>
-                </div>
-              ))}
-
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontWeight: "bold",
-                  fontSize: 19,
-                  marginTop: 8,
-                  color: "#58b8d7",
-                }}
-              >
-                <span>Total</span>
-                <span>{rupees(total)}</span>
-              </div>
-
-              <p style={{ fontSize: 13, opacity: 0.75 }}>
-                Payment method: {paymentLabel}
-              </p>
-            </div>
-          </div>
-
-          <p style={{ fontSize: 13, opacity: 0.7, marginTop: 16 }}>
-            🔒 College project demo. No real payment will be processed.
-          </p>
-        </div>
+  }
+  function submit(event) {
+    event.preventDefault();
+    setError("");
+    const data = new FormData(event.currentTarget);
+    if (address.trim().length < 10 || data.get("name").trim() === "")
+      return setError(
+        "Enter a name and a sample address of at least ten characters.",
+      );
+    if (method === "cod") place();
+    else show(true);
+  }
+  if (!items.length)
+    return (
+      <div className="glass panel narrow stack">
+        <h1>Your cart is empty</h1>
+        <Link to="/">Browse the store</Link>
       </div>
-
-      {/* Demo payment window */}
-      {showPayment && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="demoPaymentTitle"
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 9999,
-            background: "rgba(0,0,0,0.82)",
-            display: "grid",
-            placeItems: "center",
-            padding: 20,
+    );
+  return (
+    <section className="section stack">
+      <h1>Checkout</h1>
+      <div className="pair alignStart">
+        <form onSubmit={submit} className="glass panel stack">
+          <h2>Delivery details</h2>
+          <small>Use a sample address. These fields stay on this device.</small>
+          <Field
+            label="Name"
+            name="name"
+            defaultValue={user.name}
+            maxLength={80}
+          />
+          <Field
+            label="Email address"
+            name="email"
+            type="email"
+            defaultValue={user.email}
+            maxLength={254}
+          />
+          <Field
+            label="Address"
+            name="address"
+            type="textarea"
+            autoComplete="off"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            minLength={10}
+            maxLength={500}
+          />
+          <button type="button" onClick={() => toggle(!map)}>
+            <MapPin />
+            {map ? "Close map" : "Select on map"}
+          </button>
+          <small>
+            Optional map tiles and pin coordinates are sent to OpenStreetMap
+            when used.
+          </small>
+          {map && (
+            <Suspense fallback={<p>Loading map…</p>}>
+              <AddressMap
+                onAddressSelect={(value) => {
+                  setAddress(value);
+                  toggle(false);
+                }}
+              />
+            </Suspense>
+          )}
+          <fieldset className="stack">
+            <legend>Payment method</legend>
+            {Object.entries(options).map(([id, label]) => (
+              <label className="choice row" key={id}>
+                <input
+                  type="radio"
+                  name="method"
+                  checked={method === id}
+                  onChange={() => choose(id)}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          {error && !dialog && <p role="alert">{error}</p>}
+          <button className="primary" disabled={pending}>
+            {pending
+              ? "Placing order…"
+              : method === "cod"
+                ? "Place demo order"
+                : "Continue to payment"}
+          </button>
+        </form>
+        <aside className="glass panel stack">
+          <h2>Order summary</h2>
+          {items.map((p) => (
+            <div key={p.id} className="between line">
+              <span>
+                <Link to={productPath(p)}>{p.title}</Link> × {p.qty}
+              </span>
+              <strong>{rupees(p.price * p.qty)}</strong>
+            </div>
+          ))}
+          <div className="between">
+            <h3>Total</h3>
+            <h3>{rupees(total)}</h3>
+          </div>
+          <p>Demo only. No money changes hands and no shipment will be made.</p>
+        </aside>
+      </div>
+      {dialog && (
+        <Dialog
+          title="Demo payment"
+          close={() => {
+            if (!pending) {
+              show(false);
+              setError("");
+            }
           }}
         >
-          <div
-            style={{
-              width: "100%",
-              maxWidth: 440,
-              padding: 28,
-              borderRadius: 18,
-              background: "#171b25",
-              border: "1px solid #343c4d",
-              color: "#fff",
-              boxSizing: "border-box",
-            }}
+          <h3>
+            {options[method]} · {rupees(total)}
+          </h3>
+          <p>Simulate the outcome without entering payment details.</p>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={pending} onClick={place}>
+            {pending ? "Saving…" : "Simulate successful payment"}
+          </button>
+          <button
+            disabled={pending}
+            onClick={() =>
+              setError(
+                "Demo payment failed. Your cart is unchanged. Try again or close this window.",
+              )
+            }
           >
-            <div style={{ textAlign: "center", marginBottom: 22 }}>
-              <div style={{ fontSize: 36 }}>🔐</div>
-
-              <h2 id="demoPaymentTitle" style={{ marginBottom: 8 }}>
-                ConsoleVault Pay
-              </h2>
-
-              <p style={{ opacity: 0.75, margin: 0 }}>
-                Demo Payment Gateway
-              </p>
-
-              <h2 style={{ color: "#58b8d7", marginTop: 20 }}>
-                {rupees(total)}
-              </h2>
-            </div>
-
-            <div
-              style={{
-                padding: 14,
-                borderRadius: 10,
-                background: "rgba(88,184,215,0.10)",
-                marginBottom: 20,
-              }}
-            >
-              <strong>Selected method: {paymentLabel}</strong>
-
-              <p style={{ marginBottom: 0, fontSize: 13, opacity: 0.8 }}>
-                This is a simulation for your college presentation. No money
-                will be transferred. Do not enter real payment credentials.
-              </p>
-            </div>
-
-            {paymentError && (
-              <p role="alert" style={{ color: "#ff8b8b" }}>
-                {paymentError}
-              </p>
-            )}
-
-            <button
-              type="button"
-              className="cv-btn-primary"
-              style={{ width: "100%", marginBottom: 12 }}
-              onClick={() => placeOrder("Demo Successful")}
-            >
-              ✓ Simulate Successful Payment
-            </button>
-
-            <button
-              type="button"
-              style={{
-                width: "100%",
-                padding: 12,
-                borderRadius: 8,
-                cursor: "pointer",
-                background: "transparent",
-                color: "#ff9a9a",
-                border: "1px solid #a64b4b",
-              }}
-              onClick={() =>
-                setPaymentError(
-                  "Demo payment failed. Your order has not been placed. You can try again."
-                )
-              }
-            >
-              ✕ Simulate Failed Payment
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowPayment(false);
-                setPaymentError("");
-              }}
-              style={{
-                display: "block",
-                margin: "18px auto 0",
-                background: "transparent",
-                color: "#ddd",
-                border: "none",
-                cursor: "pointer",
-              }}
-            >
-              Cancel and go back
-            </button>
-          </div>
-        </div>
+            Simulate failed payment
+          </button>
+        </Dialog>
       )}
-    </PageShell>
+    </section>
   );
 }

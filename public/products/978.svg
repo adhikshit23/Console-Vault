@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 400">
+<title>PlayStation 4 Pro console illustration</title>
+<defs>
+<linearGradient id="top" x2=".7" y2=".8"><stop stop-color="#60626a"/><stop offset="1" stop-color="#23262c"/></linearGradient>
+<linearGradient id="edge"><stop stop-color="#0b0e12"/><stop offset="1" stop-color="#272c35"/></linearGradient>
+<g id="layer">
+<path d="m28 161 190-88 237 54-185 99Z" fill="url(#top)" stroke="#676971"/>
+<path d="m28 161 242 65-5 29-241-69Z" fill="url(#edge)" stroke="#363843"/>
+<path d="m270 226 185-99-4 27-186 101Z" fill="#353941"/>
+</g></defs>
+<path d="m24 179 242 67 182-97v88L260 340 22 265Z" fill="#080a10"/>
+<use href="#layer" y="78"/><use href="#layer" y="39"/><use href="#layer"/>
+<path d="m25 189 240 69 186-101" fill="none" stroke="#95caff" stroke-width="2"/>
+<path d="m43 222 98 28" stroke="#020304" stroke-width="4"/>
+<path d="m181 258 17 5m8 2 17 5" stroke="#13151a" stroke-width="5"/>
+<g fill="#babfca" font-family="Arial,sans-serif"><text transform="matrix(1 .28 0 1 39 180)" font-size="12">SONY</text><text transform="matrix(1 .28 0 1 218 227)" font-size="15">PS4</text></g>
+</svg>

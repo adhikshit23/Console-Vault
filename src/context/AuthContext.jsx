@@ -1,77 +1,69 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
-
-const USERS_KEY = "playboy_users";
-const CURRENT_KEY = "playboy_current_user";
-
-const read = (key, fallback) => {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
-  }
-};
-const write = (key, value) => {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-  }
-};
-
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { request } from "../utils/api";
 const AuthContext = createContext(null);
-
+export const useAuth = () => useContext(AuthContext);
+const signedOut = { user: null, expires: 0, loading: false };
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => read(CURRENT_KEY, null));
-
-  const login = useCallback((email, password) => {
-    const account = read(USERS_KEY, []).find((u) => u.email.toLowerCase() === email.toLowerCase());
-    if (!account) return { ok: false, error: "No account found with that email. Try signing up instead." };
-    if (account.password !== password) return { ok: false, error: "Incorrect password. Please try again." };
-    const current = { name: account.name, email: account.email };
-    write(CURRENT_KEY, current);
-    setUser(current);
-    return { ok: true };
-  }, []);
-
-  const signup = useCallback((name, email, password) => {
-    const users = read(USERS_KEY, []);
-    if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
-      return { ok: false, error: "An account with that email already exists. Try logging in." };
-    }
-    users.push({ name, email, password });
-    write(USERS_KEY, users);
-    const current = { name, email };
-    write(CURRENT_KEY, current);
-    setUser(current);
-    return { ok: true };
-  }, []);
-
-  const logout = useCallback(() => {
-    if (!user) return;
+  const [state, set] = useState({ ...signedOut, loading: true });
+  const version = useRef(0);
+  const refresh = useCallback(async () => {
+    const v = ++version.current;
     try {
-      localStorage.removeItem(CURRENT_KEY);
-    } catch {
+      const session = await request("session");
+      if (v === version.current) set({ ...session, loading: false });
+    } catch (error) {
+      if (v === version.current) set({ ...signedOut, error: error.message });
     }
-    setUser(null);
-  }, [user]);
-
-  const updateName = useCallback((name) => {
-    setUser((prev) => {
-      if (!prev) return prev;
-      const next = { ...prev, name };
-      write(CURRENT_KEY, next);
-      const users = read(USERS_KEY, []);
-      const existing = users.find((u) => u.email === prev.email);
-      if (existing) {
-        existing.name = name;
-        write(USERS_KEY, users);
-      }
-      return next;
-    });
   }, []);
-
-  const value = useMemo(() => ({ user, login, signup, logout, updateName }), [user, login, signup, logout, updateName]);
+  const expire = useCallback(() => {
+    version.current++;
+    set((s) => ({ ...s, ...signedOut, expired: true }));
+  }, []);
+  useEffect(() => {
+    // The previous demo kept raw passwords in the browser. Never send them to the API.
+    try {
+      localStorage.removeItem("playboy_users");
+      localStorage.removeItem("playboy_current_user");
+    } catch {}
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("session-expired", expire);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("session-expired", expire);
+    };
+  }, [refresh, expire]);
+  useEffect(() => {
+    if (!state.expires) return;
+    const id = setTimeout(expire, Math.max(0, state.expires - Date.now()));
+    return () => clearTimeout(id);
+  }, [state.expires, expire]);
+  const act = useCallback(async (route, values = {}) => {
+    const response = await request(route, values);
+    if ("user" in response) {
+      version.current++;
+      set((s) => ({
+        ...s,
+        ...response,
+        ended: route === "logout" || route === "delete",
+        expired: false,
+        error: null,
+        loading: false,
+      }));
+    }
+    return response;
+  }, []);
+  const value = useMemo(
+    () => ({ ...state, act, refresh }),
+    [state, act, refresh],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
-
-export const useAuth = () => useContext(AuthContext);

@@ -1,192 +1,73 @@
 import { createSlice } from "@reduxjs/toolkit";
+import { restoreCart, quantityLimit, byId } from "../utils/product.js";
+import { read } from "../utils/storage.js";
 
-export const CART_KEY = "consolevault_cart";
-export const SAVED_CART_KEY = "consolevault_saved_cart";
-
-const loadFromStorage = (key) => {
-  try {
-    const data = JSON.parse(localStorage.getItem(key) || "[]");
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-};
-
-const cartSlice = createSlice({
+export const CART_KEY = "consolevault_cart",
+  SAVED_CART_KEY = "consolevault_saved_cart";
+function put(items, row) {
+  if (!row) return;
+  const match = items.find((item) => item.id === row.id);
+  if (match) match.qty = Math.min(quantityLimit, match.qty + (row.qty || 1));
+  else items.push({ ...row, qty: row.qty || 1 });
+}
+function take(items, id) {
+  const index = items.findIndex((item) => item.id === id);
+  if (index >= 0) return items.splice(index, 1)[0];
+}
+const slice = createSlice({
   name: "cart",
-
   initialState: {
-    items: loadFromStorage(CART_KEY),
-    savedItems: loadFromStorage(SAVED_CART_KEY),
+    items: restoreCart(read(CART_KEY, [])),
+    savedItems: restoreCart(read(SAVED_CART_KEY, [])),
     recentlyRemoved: null,
   },
-
   reducers: {
-    // Add product to cart
     addItem(state, { payload }) {
-      const existing = state.items.find(
-        (item) => item.id === payload.id
-      );
-
-      if (existing) {
-        existing.qty = (existing.qty || 1) + 1;
-      } else {
-        state.items.push({ ...payload, qty: 1 });
-      }
+      put(state.items, byId.get(payload));
     },
-
-    // Increase quantity
-    increase(state, { payload: id }) {
-      const item = state.items.find((item) => item.id === id);
-
-      if (item) {
-        item.qty = (item.qty || 1) + 1;
-      }
+    decrease(state, { payload }) {
+      const row = state.items.find((item) => item.id === payload);
+      if (row?.qty === 1) state.recentlyRemoved = take(state.items, payload);
+      else if (row) row.qty--;
     },
-
-    // Decrease quantity
-    decrease(state, { payload: id }) {
-      const item = state.items.find((item) => item.id === id);
-
-      if (!item) return;
-
-      item.qty = (item.qty || 1) - 1;
-
-      if (item.qty <= 0) {
-        state.recentlyRemoved = { ...item, qty: 1 };
-        state.items = state.items.filter(
-          (item) => item.id !== id
-        );
-      }
+    removeItem(state, { payload }) {
+      state.recentlyRemoved = take(state.items, payload);
     },
-
-    // Remove product and allow undo
-    removeItem(state, { payload: id }) {
-      const item = state.items.find((item) => item.id === id);
-
-      if (item) {
-        state.recentlyRemoved = { ...item };
-        state.items = state.items.filter(
-          (item) => item.id !== id
-        );
-      }
-    },
-
-    // Restore last removed product
     restoreLastRemoved(state) {
-      if (!state.recentlyRemoved) return;
-
-      const removed = state.recentlyRemoved;
-      const existing = state.items.find(
-        (item) => item.id === removed.id
-      );
-
-      if (existing) {
-        existing.qty = (existing.qty || 1) + (removed.qty || 1);
-      } else {
-        state.items.push(removed);
-      }
-
+      put(state.items, state.recentlyRemoved);
       state.recentlyRemoved = null;
     },
-
-    // Move product from cart to Save for Later
-    saveForLater(state, { payload: id }) {
-      const item = state.items.find((item) => item.id === id);
-
-      if (!item) return;
-
-      const alreadySaved = state.savedItems.find(
-        (saved) => saved.id === id
-      );
-
-      if (alreadySaved) {
-        alreadySaved.qty =
-          (alreadySaved.qty || 1) + (item.qty || 1);
-      } else {
-        state.savedItems.push({ ...item });
-      }
-
-      state.items = state.items.filter(
-        (item) => item.id !== id
-      );
+    saveForLater(state, { payload }) {
+      const item = take(state.items, payload);
+      take(state.savedItems, payload);
+      put(state.savedItems, item);
     },
-
-    // Move saved product back to cart
-    moveToCart(state, { payload: id }) {
-      const item = state.savedItems.find(
-        (saved) => saved.id === id
-      );
-
-      if (!item) return;
-
-      const existing = state.items.find(
-        (cartItem) => cartItem.id === id
-      );
-
-      if (existing) {
-        existing.qty =
-          (existing.qty || 1) + (item.qty || 1);
-      } else {
-        state.items.push({ ...item });
-      }
-
-      state.savedItems = state.savedItems.filter(
-        (saved) => saved.id !== id
-      );
+    toggleSaved(state, { payload }) {
+      if (!take(state.savedItems, payload))
+        put(state.savedItems, byId.get(payload));
     },
-
-    // Permanently remove a saved item
-    removeSavedItem(state, { payload: id }) {
-      state.savedItems = state.savedItems.filter(
-        (item) => item.id !== id
-      );
+    moveToCart(state, { payload }) {
+      put(state.items, take(state.savedItems, payload));
     },
-
-    // Clear cart without deleting saved items
     clearCart(state) {
       state.items = [];
-    },
-
-    // Clear undo history
-    clearRecentlyRemoved(state) {
       state.recentlyRemoved = null;
     },
   },
 });
-
 export const {
   addItem,
-  increase,
   decrease,
   removeItem,
   restoreLastRemoved,
   saveForLater,
+  toggleSaved,
   moveToCart,
-  removeSavedItem,
   clearCart,
-  clearRecentlyRemoved,
-} = cartSlice.actions;
-
-export const selectCartItems = (state) => state.cart.items;
-
-export const selectSavedItems = (state) =>
-  state.cart.savedItems;
-
-export const selectRecentlyRemoved = (state) =>
-  state.cart.recentlyRemoved;
-
-export const selectCartCount = (state) =>
-  state.cart.items.reduce(
-    (count, item) => count + (item.qty || 1),
-    0
-  );
-
-export const selectCartTotal = (state) =>
-  state.cart.items.reduce(
-    (total, item) =>
-      total + (Number(item.price) || 0) * (item.qty || 1),
-    0
-  );
-
-export default cartSlice.reducer;
+} = slice.actions;
+export const selectCartItems = (s) => s.cart.items;
+export const selectCartCount = (s) =>
+  s.cart.items.reduce((n, p) => n + p.qty, 0);
+export const selectCartTotal = (s) =>
+  s.cart.items.reduce((n, p) => n + p.price * p.qty, 0);
+export default slice.reducer;

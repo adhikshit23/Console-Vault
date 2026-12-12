@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 430">
+<title>Xbox Series X console illustration</title>
+<defs>
+ <linearGradient id="side" x2=".92" y2=".15"><stop stop-color="#484c53"/><stop offset=".72" stop-color="#282b31"/><stop offset="1" stop-color="#1e2127"/></linearGradient>
+ <linearGradient id="front" x1="0" y1="1" x2=".4" y2="0"><stop stop-color="#111316"/><stop offset="1" stop-color="#30343a"/></linearGradient>
+ <pattern id="ports" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="5" fill="#07080b"/><path d="M2 8q4 2 8 0q-4 6-8 0" fill="#73b742"/></pattern>
+ <filter id="shadow"><feGaussianBlur stdDeviation="7"/></filter>
+</defs>
+<ellipse cx="205" cy="399" rx="114" ry="10" fill="#030509" opacity=".7" filter="url(#shadow)"/>
+<path d="m86 60 140 30v313L86 366Z" fill="url(#front)" stroke="#424852"/>
+<path d="m226 90 88-42v311l-88 44Z" fill="url(#side)" stroke="#4d525d"/>
+<path d="m86 60 88-41 140 29-88 42Z" fill="#555a61"/>
+<path d="M0 0H144V144H0Z" transform="matrix(.94 .2 -.58 .27 174 21)" fill="url(#ports)"/>
+<g transform="matrix(1 .22 0 1 86 60)"><circle cx="23" cy="24" r="10" fill="white"/><path d="M16 17q7 1 14 14Q25 18 16 17M30 17q-7 1-14 14Q21 18 30 17" fill="#171920" stroke="#171920" stroke-width="1.4"/>
+<circle cx="18" cy="164" r="3.5" stroke="#666" fill="#14161b"/>
+<rect x="16" y="177" width="4" height="114" rx="2" fill="#040509" stroke="#50535a"/>
+<circle cx="119" cy="268" r="5" fill="#141619" stroke="#50545a"/>
+<rect x="112" y="287" width="14" height="6" fill="#080a0c" stroke="#444"/></g>
+</svg>

@@ -1,30 +1,94 @@
-import { useSelector } from "react-redux";
-import PageShell from "../components/PageShell";
-import { rupees } from "../utils/product";
-
-export default function Orders() {
-  const orders = useSelector((s) => s.orders.list);
+import { useState, useEffect } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { request } from "../utils/api";
+import { rupees, productPath, byId } from "../utils/product";
+export default function Orders({ confirmation = false }) {
+  const [params] = useSearchParams(),
+    id = confirmation ? params.get("id") : null;
+  const [orders, setOrders] = useState(null),
+    [error, setError] = useState(""),
+    [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (confirmation && !id) {
+      setOrders([]);
+      return;
+    }
+    const controller = new AbortController();
+    setError("");
+    setOrders(null);
+    request(
+      "orders" + (id ? "?id=" + encodeURIComponent(id) : ""),
+      null,
+      controller.signal,
+    )
+      .then((result) => setOrders(result.orders))
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err.message);
+      });
+    return () => controller.abort();
+  }, [attempt, confirmation, id]);
   return (
-    <PageShell title="My Orders">
-      <div id="ordersList" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        {orders.length === 0 ? (
-          <p>You haven't placed any orders yet.</p>
-        ) : (
-          orders.map((order) => (
-            <div key={order.id} style={{ background: "rgba(0,0,0,0.2)", padding: 20, borderRadius: 12, border: "1px solid rgba(255,255,255,0.1)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: 10, marginBottom: 10 }}>
-                <div>
-                  <strong>Order {order.id}</strong>
-                  <span style={{ opacity: 0.6, fontSize: 14, marginLeft: 10 }}>{new Date(order.date).toLocaleDateString()}</span>
-                </div>
-                <div style={{ color: "#34d399" }}>{order.status}</div>
-              </div>
-              <div>{order.items.map((item) => <div key={item.id}>{item.qty || 1}x {item.name}</div>)}</div>
-              <div style={{ marginTop: 15, fontWeight: "bold", color: "#58b8d7" }}>Total: {rupees(order.total)}</div>
+    <section className="section stack reading">
+      <h1>{confirmation ? "Order details" : "My orders"}</h1>
+      {error ? (
+        <div role="alert">
+          {error} <button onClick={() => retry(attempt + 1)}>Retry</button>
+        </div>
+      ) : !orders ? (
+        <p role="status">Loading orders…</p>
+      ) : orders.length === 0 ? (
+        <p>
+          {confirmation
+            ? "Order not found in this account."
+            : "You haven’t placed any orders yet."}
+        </p>
+      ) : (
+        orders.map((order) => (
+          <article className="glass panel stack" key={order.id}>
+            <div className="between">
+              <h2>{order.id}</h2>
+              <small>{new Date(order.created).toLocaleDateString()}</small>
             </div>
-          ))
+            <p>
+              {order.method.toUpperCase()} · {order.status}
+            </p>
+            {order.items.map((item) => (
+              <div className="between line" key={item.id}>
+                <span>
+                  {item.qty} ×{" "}
+                  {byId.has(item.id) ? (
+                    <Link to={productPath(item)}>{item.title}</Link>
+                  ) : (
+                    item.title
+                  )}
+                </span>
+                <strong>{rupees(item.price * item.qty)}</strong>
+              </div>
+            ))}
+            <div className="between">
+              <strong>Total</strong>
+              <strong>{rupees(order.total)}</strong>
+            </div>
+            {confirmation ? (
+              <p>Demo order recorded. No real payment or delivery.</p>
+            ) : (
+              <Link to={"/order-confirmation?id=" + order.id}>
+                View details
+              </Link>
+            )}
+          </article>
+        ))
+      )}
+      <div className="row">
+        {confirmation && (
+          <Link className="button" to="/orders">
+            My orders
+          </Link>
         )}
+        <Link className="button primary" to="/">
+          Continue shopping
+        </Link>
       </div>
-    </PageShell>
+    </section>
   );
 }

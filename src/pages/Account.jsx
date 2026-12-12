@@ -1,31 +1,47 @@
-import { useNavigate } from "react-router-dom";
-import PageShell from "../components/PageShell";
+import { Link, useNavigate } from "react-router-dom";
+import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useUI } from "../context/UIContext";
-
-export default function Account() {
-  const { user, logout } = useAuth();
-  const { showMessage } = useUI();
-  const navigate = useNavigate();
-
-  const handleLogout = () => {
-    if (!user) return;
-    logout();
-    showMessage("Logged out successfully", "success");
-    navigate("/login", { replace: true });
-  };
-
+export function Logout() {
+  const { act } = useAuth(),
+    { showMessage, close } = useUI(),
+    navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
   return (
-    <PageShell title="Your Account">
-      <div id="accountProfile">
-        <h3 id="profileName">Welcome, {user?.name || "Gamer"}</h3>
-        <p id="profileEmail" style={{ color: "#94a3b8", marginTop: 4 }}>{user?.email}</p>
-        <div style={{ marginTop: 24, display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <button className="cv-btn-primary" onClick={() => navigate("/orders")}>My Orders</button>
-          <button className="cv-btn-secondary" onClick={() => navigate("/settings")}>Settings</button>
-          <button className="cv-btn-danger" onClick={handleLogout}>Logout</button>
-        </div>
-      </div>
-    </PageShell>
+    <button
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await act("logout");
+          close();
+          navigate("/", { replace: true });
+          showMessage("Signed out.");
+        } catch (error) {
+          close();
+          showMessage(error.message, "error");
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? "Signing out…" : "Sign out"}
+    </button>
+  );
+}
+export default function Account() {
+  const { user } = useAuth();
+  return (
+    <section className="glass panel stack narrow">
+      <span className="eyebrow">Your account</span>
+      <h1>{user.name}</h1>
+      <p>{user.email} · Verified</p>
+      <Link className="button primary" to="/orders">
+        My orders
+      </Link>
+      <Link className="button" to="/settings">
+        Profile and security
+      </Link>
+      <Logout />
+    </section>
   );
 }

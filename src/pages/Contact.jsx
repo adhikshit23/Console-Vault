@@ -1,31 +1,83 @@
-import PageShell from "../components/PageShell";
-import FormField from "../components/FormField";
-import { useForm } from "../hooks/useForm";
-import { email, required } from "../utils/validators";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Mail, MapPin, Phone } from "lucide-react";
 import { useUI } from "../context/UIContext";
-
-const initial = { name: "", email: "", message: "" };
-const rules = {
-  name: [required("Name")],
-  email: [required("Email"), email()],
-  message: [required("Message")],
-};
+import { request } from "../utils/api";
+import Field from "../components/Field";
 
 export default function Contact() {
+  const [error, setError] = useState(""),
+    [pending, setPending] = useState(false),
+    [ticket, setTicket] = useState("");
   const { showMessage } = useUI();
-  const form = useForm(initial, rules);
-  const submit = form.handleSubmit(() => {
-    showMessage("Message sent successfully! We will get back to you soon.", "success");
-    form.reset();
-  });
+  async function submit(e) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setPending(true);
+    setError("");
+    setTicket("");
+    try {
+      const result = await request(
+        "contact",
+        Object.fromEntries(new FormData(form)),
+      );
+      setTicket(result.id.slice(0, 8));
+      form.reset();
+      showMessage("Message received.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPending(false);
+    }
+  }
   return (
-    <PageShell title="Contact Us">
-      <form className="cv-form" id="contactForm" onSubmit={submit} noValidate>
-        <FormField label="Name" name="name" value={form.values.name} error={form.errors.name} onChange={form.handleChange} onBlur={form.handleBlur} />
-        <FormField label="Email" name="email" type="email" value={form.values.email} error={form.errors.email} onChange={form.handleChange} onBlur={form.handleBlur} />
-        <FormField label="Message" name="message" as="textarea" rows={5} value={form.values.message} error={form.errors.message} onChange={form.handleChange} onBlur={form.handleBlur} />
-        <button type="submit" className="cv-btn-primary">Send Message</button>
+    <div className="section pair alignStart">
+      <section className="glass panel stack">
+        <h1>Contact us</h1>
+        <p>
+          Ask about an order, rental or listing. Include the reference if you
+          have one. Leave out passwords and payment details.
+        </p>
+        <a className="row" href="mailto:consolevault@gmail.com">
+          <Mail /> consolevault@gmail.com
+        </a>
+        <a className="row" href="tel:+918065912775">
+          <Phone /> +91 80659 12775
+        </a>
+        <a
+          className="row"
+          href="https://www.google.com/maps/search/?api=1&query=Chitkara+University"
+        >
+          <MapPin /> Chitkara University
+        </a>
+        <Link to="/faq">Frequently asked questions</Link>
+      </section>
+      <form className="glass panel stack" onSubmit={submit}>
+        <Field name="name" autoComplete="name" label="Name" maxLength={80} />
+        <Field
+          name="email"
+          autoComplete="email"
+          label="Email address"
+          type="email"
+          maxLength={254}
+        />
+        <Field
+          name="message"
+          label="Message"
+          type="textarea"
+          minLength={5}
+          maxLength={2500}
+        />
+        {error && <p role="alert">{error}</p>}
+        {ticket && (
+          <p role="status">
+            Saved to the support inbox. Your reference is {ticket}.
+          </p>
+        )}
+        <button className="primary" disabled={pending}>
+          {pending ? "Sending…" : "Send message"}
+        </button>
       </form>
-    </PageShell>
+    </div>
   );
 }

@@ -1,70 +1,133 @@
-import { useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useDispatch, useSelector } from "react-redux";
-import { fetchCatalog, selectCatalog } from "../store/catalogSlice";
+import catalog from "../data/catalog";
+import { groups, labels } from "../utils/product";
+import { departments } from "../data/routes";
 import ProductCard from "../components/ProductCard";
-import AsyncBoundary from "../components/AsyncBoundary";
-
-export default function ProductList({ categories, filters, names, subtitle }) {
-  const dispatch = useDispatch();
-  const { items, status, error } = useSelector(selectCatalog);
-  const [params, setParams] = useSearchParams();
-  const active = params.get("category") || "all";
-  const highlight = params.get("highlight");
-
-  useEffect(() => {
-    if (status === "idle") dispatch(fetchCatalog());
-  }, [status, dispatch]);
-
-  const list = useMemo(
-    () => items.filter((p) => categories.includes(p.category) && (active === "all" || p.category === active)),
-    [items, categories, active]
-  );
-
-  useEffect(() => {
-    if (!highlight || status !== "succeeded") return undefined;
-    const t = setTimeout(() => {
-      const card = Array.from(document.querySelectorAll(".game-card")).find(
-        (el) => el.dataset.title?.toLowerCase() === highlight.toLowerCase()
-      );
-      if (card) {
-        card.scrollIntoView({ behavior: "smooth", block: "center" });
-        card.classList.add("search-highlight");
-        setTimeout(() => card.classList.remove("search-highlight"), 2800);
-      }
-      const next = new URLSearchParams(params);
-      next.delete("highlight");
-      setParams(next, { replace: true });
-    }, 450);
-    return () => clearTimeout(t);
-  }, [highlight, status]);
-
+export function sortItems(list, order) {
+  if (order === "low") return [...list].sort((a, b) => a.price - b.price);
+  if (order === "high") return [...list].sort((a, b) => b.price - a.price);
+  return list;
+}
+export function Sort({ order, change }) {
   return (
-    <main className="page-main">
-      <div className="page-hero">
-        <h1 id="pageTitle">{names[active] || names.all}</h1>
-        <p>{subtitle}</p>
+    <select
+      className="compact"
+      aria-label="Sort by price"
+      value={order}
+      onChange={(e) => change(e.target.value)}
+    >
+      <option value="">Featured</option>
+      <option value="low">Price low to high</option>
+      <option value="high">Price high to low</option>
+    </select>
+  );
+}
+const size = 10;
+export default function ProductList({ group }) {
+  const [params, set] = useSearchParams();
+  const hardware =
+    group === "consoles" && params.get("include") === "accessories";
+  const categories = hardware ? ["console", "accessory"] : groups[group];
+  const active = categories.includes(params.get("category"))
+    ? params.get("category")
+    : "all";
+  const order = ["low", "high"].includes(params.get("sort"))
+    ? params.get("sort")
+    : "";
+  const query = params.get("q") || "",
+    highlight = params.get("highlight");
+  const matches = sortItems(
+    catalog.filter(
+      (p) =>
+        categories.includes(p.category) &&
+        (active === "all" || p.category === active) &&
+        p.title.toLowerCase().includes(query.toLowerCase().trim()),
+    ),
+    order,
+  );
+  const pages = Math.ceil(matches.length / size);
+  const target = matches.findIndex((p) => p.title === highlight);
+  const page =
+    target >= 0
+      ? Math.floor(target / size) + 1
+      : Math.max(
+          1,
+          Math.min(pages, Number.parseInt(params.get("page"), 10) || 1),
+        );
+  function update(key, value) {
+    const next = new URLSearchParams(params);
+    next.delete("highlight");
+    next.delete("page");
+    if (value) next.set(key, value);
+    else next.delete(key);
+    set(next, { replace: key === "q" });
+    if (key === "page") window.scrollTo(0, 0);
+  }
+  return (
+    <section className="section stack">
+      <div className="between">
+        <h1>{hardware ? "Consoles and accessories" : departments[group]}</h1>
+        <small role="status">{matches.length} products</small>
       </div>
-      <div className="filter-nav" id="filterNav">
-        {[{ cat: "all", label: names.all }, ...filters].map((f) => (
-          <button
-            key={f.cat}
-            type="button"
-            className={`filter-btn${active === f.cat ? " active" : ""}`}
-            data-cat={f.cat}
-            onClick={() => setParams(f.cat === "all" ? {} : { category: f.cat })}
-          >
-            {f.label}
-          </button>
-        ))}
+      <div className="between">
+        {categories.length > 1 && (
+          <div className="row">
+            {["all", ...categories].map((c) => (
+              <button
+                key={c}
+                aria-pressed={c === active}
+                onClick={() => update("category", c === "all" ? "" : c)}
+              >
+                {labels[c] || (hardware ? "All gear" : "All games")}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="row">
+          <input
+            className="compact"
+            type="search"
+            value={query}
+            placeholder="Search this collection"
+            aria-label="Search this collection"
+            onChange={(e) => update("q", e.target.value)}
+          />
+          <Sort order={order} change={(v) => update("sort", v)} />
+        </div>
       </div>
-      <section className="games-grid" id="productGrid">
-        <AsyncBoundary status={status} error={error} onRetry={() => dispatch(fetchCatalog())}>
-          {list.map((p, i) => (
-            <ProductCard key={p.title + p.price} product={p} index={i} highlight={false} />
+      {matches.length ? (
+        <div className="products">
+          {matches.slice((page - 1) * size, page * size).map((p) => (
+            <ProductCard
+              product={p}
+              key={p.id}
+              highlight={p.title === highlight}
+            />
           ))}
-        </AsyncBoundary>
-      </section>
-    </main>
+        </div>
+      ) : (
+        <div className="glass panel stack">
+          <h2>No matching products</h2>
+          <button
+            onClick={() => set(hardware ? { include: "accessories" } : {})}
+          >
+            Clear filters
+          </button>
+        </div>
+      )}
+      {pages > 1 && (
+        <nav className="row pager" aria-label="Pages">
+          {Array.from({ length: pages }, (_, i) => (
+            <button
+              key={i}
+              aria-current={i + 1 === page ? "page" : undefined}
+              onClick={() => update("page", i + 1)}
+            >
+              {i + 1}
+            </button>
+          ))}
+        </nav>
+      )}
+    </section>
   );
 }

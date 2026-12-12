@@ -1,0 +1,332 @@
+/* Dedicated account page. The original wordmark and animation are local. */
+.accessPage {
+  width: min(1190px, 100% - 2 * var(--gutter));
+  --wash:
+    linear-gradient(108deg, #020913c9, #09204736 55%, #0717337a),
+    radial-gradient(ellipse at 32% 87%, #1e57cf38, transparent 55%);
+}
+[data-theme="light"] .accessPage {
+  --wash: linear-gradient(110deg, #f6faffef, #c3defca1 55%, #a5cbfcce);
+}
+.accessBackdrop,
+.accessBackdrop::after,
+.accessBackdrop img {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.accessBackdrop {
+  z-index: -1;
+}
+.accessBackdrop img {
+  object-fit: cover;
+  filter: blur(2px);
+}
+.accessBackdrop::after {
+  content: "";
+  background: var(--wash);
+}
+.accessBar {
+  min-height: 96px;
+  padding-block: 14px;
+}
+.accessLogo {
+  display: flex;
+}
+.accessLogo img {
+  width: clamp(158px, 16vw, 203px);
+  filter: drop-shadow(0 4px 12px #5e9fff42);
+  transition: transform var(--ease);
+}
+[data-theme="light"] .accessLogo img {
+  filter: brightness(0) opacity(0.84);
+}
+.accessLogo:hover img {
+  transform: scale(1.04);
+}
+.accessBar .button,
+.accessIntro .button {
+  border-radius: var(--pill);
+}
+.accessHero {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.28fr) minmax(400px, 1fr);
+  gap: clamp(30px, 6vw, 90px);
+  padding: clamp(42px, 6vh, 84px) 0 clamp(68px, 12vh, 140px);
+  min-height: calc(95vh - 96px);
+  min-height: min(850px, 95svh - 96px);
+}
+.accessIntro {
+  display: grid;
+  gap: 24px;
+  justify-items: start;
+}
+.accessHeadline {
+  font-size: clamp(48px, 6.25vw, 88px);
+  line-height: 1.06;
+  font-weight: 740;
+  color: var(--ink);
+  letter-spacing: -0.066em;
+}
+.accessHeadline span {
+  color: #81c9ff;
+  font-size: 1.14em;
+}
+[data-theme="light"] .accessHeadline span {
+  color: #124cb2;
+}
+@supports (background-clip: text) {
+  .accessHeadline span {
+    background-image: linear-gradient(
+      115deg,
+      #bbf6ff,
+      #66bcff 32%,
+      #6098ff 65%,
+      #b4e5ff
+    );
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  [data-theme="light"] .accessHeadline span {
+    background-image: linear-gradient(115deg, #074197, #2051b6, #08427f);
+  }
+}
+.accessIntro > p:not(.accessHeadline) {
+  color: var(--ink);
+  max-width: 440px;
+  font-size: clamp(16px, 1.45vw, 20px);
+  text-wrap: pretty;
+}
+.accessIntro .button {
+  gap: 22px;
+  min-height: 48px;
+  padding-inline: 22px;
+  border-color: var(--edge);
+}
+.accessIntro svg {
+  transform: rotate(-90deg);
+}
+.accessForm {
+  --film: rgba(9, 23, 47, 0.57);
+  --blur: var(--blur-heavy);
+  --shadow: 0 24px 80px #00061257, 0 0 80px #2172ff1c;
+  width: min(100%, 490px);
+  justify-self: end;
+  border-radius: var(--lg);
+  gap: 18px;
+  scroll-margin: 18px;
+}
+[data-theme="light"] .accessForm {
+  --film: rgba(247, 252, 255, 0.7);
+  --shadow: 0 24px 80px #123a842b;
+}
+.accessTabs {
+  display: flex;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--pill);
+  background: var(--field);
+}
+.accessTabs a {
+  flex: 1;
+  text-align: center;
+  padding: 10px;
+  font-size: 14px;
+  border-radius: inherit;
+  color: var(--muted);
+}
+.accessTabs a:hover {
+  color: var(--ink);
+}
+.accessTabs a.active {
+  color: #fff;
+  background: linear-gradient(173deg, #467ff1, #2055c6 65%, #346de4);
+  box-shadow:
+    inset 0 1px 2px #ffffffa6,
+    0 4px 12px #084cce47;
+}
+.accessForm h1 {
+  font-size: clamp(31px, 3vw, 40px);
+  margin: 4px 0 0;
+}
+.accessForm form {
+  gap: 18px;
+}
+.accessForm form > a {
+  align-self: end;
+  margin-top: -6px;
+  font-size: 14px;
+}
+.accessForm .primary {
+  border-radius: var(--pill);
+  min-height: 49px;
+  font-size: 16px;
+}
+.accessForm > p:last-child,
+.accessForm > a {
+  text-align: center;
+}
+.accessInfo,
+.accessFaq {
+  text-align: center;
+  padding: clamp(42px, 6vw, 88px) 0;
+}
+.accessInfo .eyebrow {
+  justify-content: center;
+}
+.accessInfo h2,
+.accessFaq h2 {
+  margin: 10px auto 18px;
+  font-size: clamp(28px, 3.4vw, 46px);
+}
+.accessInfo > p:not(.eyebrow) {
+  font-size: 17px;
+  max-width: 650px;
+  margin-inline: auto;
+}
+.accessFeatures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap);
+  margin-top: 36px;
+}
+.accessFeatures a {
+  padding: clamp(18px, 2.2vw, 30px);
+  text-align: left;
+  font-weight: 440;
+  gap: 8px;
+  transition:
+    transform var(--ease),
+    border-color var(--ease);
+}
+.accessFeatures a:hover {
+  transform: translateY(-5px);
+  border-color: var(--edge);
+}
+.accessFeatures .between {
+  margin-bottom: 10px;
+}
+.accessFeatures h3 {
+  color: var(--ink);
+  font-size: 22px;
+}
+.accessFeatures svg:first-child {
+  width: 30px;
+  height: 30px;
+}
+.accessFaq {
+  padding-top: 12px;
+  max-width: 780px;
+  margin-inline: auto;
+}
+.accessFaq .prose {
+  text-align: left;
+  margin-top: 26px;
+}
+.accessFaq details {
+  background-color: var(--film);
+}
+.accessFooter {
+  margin-top: 18px;
+}
+.accessFooter .footerGrid {
+  grid-template-columns: 1.3fr 1fr 0.9fr 1.1fr;
+}
+.accessFooter .footerGrid div:last-child a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.accessFooter svg {
+  width: 16px;
+  height: 16px;
+  color: var(--link);
+}
+@media (max-width: 970px) {
+  .accessFeatures,
+  .accessFooter .footerGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .accessHero {
+    grid-template-columns: 1fr 1.1fr;
+    gap: 26px;
+  }
+  .accessHeadline {
+    font-size: 5.5vw;
+  }
+}
+@media (max-width: 740px) {
+  .accessBar {
+    min-height: 68px;
+  }
+  .accessBar .button span {
+    display: none;
+  }
+  .accessBar .button {
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+  }
+  .accessHero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: auto;
+    gap: 26px;
+    padding: 28px 0 20px;
+  }
+  .accessIntro,
+  .accessForm {
+    justify-self: center;
+  }
+  .accessIntro {
+    text-align: center;
+    justify-items: center;
+    gap: 12px;
+  }
+  .accessHeadline {
+    font-size: clamp(38px, 9.4vw, 58px);
+  }
+  .accessIntro > p:not(.accessHeadline) {
+    font-size: 15px;
+  }
+  .accessIntro .button {
+    padding: 6px 16px;
+    min-height: 40px;
+    gap: 10px;
+  }
+  .accessIntro svg {
+    transform: none;
+  }
+  .accessForm {
+    gap: 14px;
+    padding: clamp(18px, 5vw, 30px);
+  }
+  .accessFooter .footerGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .accessFooter .footerGrid > :is(:first-child, :last-child) {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 480px) {
+  .accessFeatures {
+    grid-template-columns: 1fr;
+  }
+  .accessBar .row {
+    gap: 6px;
+  }
+  .accessLogo img {
+    width: clamp(124px, 40vw, 164px);
+  }
+  .accessBar .button,
+  .accessBar .icon {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+  .accessForm form {
+    gap: 14px;
+  }
+}

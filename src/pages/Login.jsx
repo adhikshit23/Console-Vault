@@ -1,129 +1,252 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import FormField from "../components/FormField";
-import Html from "../components/Html";
-import { useForm } from "../hooks/useForm";
-import useStyles from "../hooks/useStyles";
-import useReveal from "../hooks/useReveal";
+import { useState } from "react";
+import {
+  Link,
+  Navigate,
+  NavLink,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
+import { KeyRound, ArrowRight } from "lucide-react";
+import AccessFrame from "../components/AccessFrame";
+import Field from "../components/Field";
 import { useAuth } from "../context/AuthContext";
-import { email, matches, minLength, required } from "../utils/validators";
-import loginCss from "../styles/login.css?inline";
-import loginInlineCss from "../styles/login-inline.css?inline";
-import introHtml from "../content/login-intro.html?raw";
-import footerHtml from "../content/login-footer.html?raw";
+import { useUI } from "../context/UIContext";
+import { passwordHint, passwordIssue } from "../utils/validators";
 
-const REDIRECT_DELAY_MS = 800;
-
-const loginRules = { email: [required("Email"), email()], password: [required("Password")] };
-const signupRules = {
-  name: [required("Full name")],
-  email: [required("Email"), email()],
-  password: [required("Password"), minLength(8, "Password")],
-  confirm: [required("Please confirm your password"), matches("password", "Passwords do not match. Try again.")],
+const titles = {
+  login: "Sign in",
+  signup: "Create account",
+  forgot: "Forgot password?",
+  verify: "Verify your email",
+  reset: "Reset password",
 };
-const loginInitial = { email: "", password: "" };
-const signupInitial = { name: "", email: "", password: "", confirm: "" };
-
-export default function Login() {
-  useStyles(loginCss + "\n" + loginInlineCss);
-  useReveal([]);
-  const { user, login, signup } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [loginMsg, setLoginMsg] = useState({ text: "", type: "" });
-  const [signupMsg, setSignupMsg] = useState({ text: "", type: "" });
-  const timer = useRef();
-
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  useEffect(() => {
-    if (user) {
-      const destination = location.state?.from?.pathname || "/";
-      navigate(destination, { replace: true });
-    }
-  }, [user, navigate, location.state]);
-
-  useEffect(() => {
-    const btn = document.getElementById("getStartedBtn");
-    if (!btn) return undefined;
-    const scrollDown = () => {
-      document.getElementById("authSection")?.scrollIntoView({ behavior: "smooth" });
-    };
-    btn.addEventListener("click", scrollDown);
-    return () => btn.removeEventListener("click", scrollDown);
-  }, []);
-
-  const loginForm = useForm(loginInitial, loginRules);
-  const signupForm = useForm(signupInitial, signupRules);
-
-  const clear = () => {
-    setLoginMsg({ text: "", type: "" });
-    setSignupMsg({ text: "", type: "" });
-  };
-
-  const redirect = () => {
-    const destination = location.state?.from?.pathname || "/";
-    timer.current = setTimeout(() => navigate(destination, { replace: true }), REDIRECT_DELAY_MS);
-  };
-
-  const onLogin = loginForm.handleSubmit(({ email: e, password }) => {
-    clear();
-    const res = login(e.trim(), password);
-    if (!res.ok) return setLoginMsg({ text: res.error, type: "error" });
-    setLoginMsg({ text: "Welcome back! Redirecting...", type: "success" });
-    redirect();
-  });
-
-  const onSignup = signupForm.handleSubmit(({ name, email: e, password }) => {
-    clear();
-    const res = signup(name.trim(), e.trim(), password);
-    if (!res.ok) return setSignupMsg({ text: res.error, type: "error" });
-    setSignupMsg({ text: "Account created! Taking you to the store...", type: "success" });
-    redirect();
-  });
-
+export function PasswordFields() {
   return (
     <>
-      <img id="bgPhoto" src="Video_Project_3.gif" alt="" aria-hidden="true" />
-      <Html html={introHtml} style={{ display: "contents" }} />
-      <section className="auth-section" id="authSection">
-        <div className="auth-box">
-          <div className="auth-back-link">
-            <Link to="/">← Back to Store</Link>
-          </div>
-          <div className="logo">
-            <Link to="/" title="Return to Home">
-              <img src="logo.png" alt="ConsoleVault Logo" />
-            </Link>
-          </div>
-
-          <input type="radio" name="tab" id="login" defaultChecked onChange={clear} />
-          <input type="radio" name="tab" id="signup" onChange={clear} />
-          <div className="tabs">
-            <label htmlFor="login">Login</label>
-            <label htmlFor="signup">Sign Up</label>
-          </div>
-
-          <form className="login-form" id="login-form" onSubmit={onLogin} noValidate>
-            <FormField variant="auth" label="Email" name="email" id="login-email" type="email" placeholder="you@example.com" autoComplete="email" value={loginForm.values.email} error={loginForm.errors.email} onChange={loginForm.handleChange} onBlur={loginForm.handleBlur} />
-            <FormField variant="auth" label="Password" name="password" id="login-password" type="password" placeholder="••••••••" autoComplete="current-password" value={loginForm.values.password} error={loginForm.errors.password} onChange={loginForm.handleChange} onBlur={loginForm.handleBlur} />
-            <button type="submit">Login</button>
-            <div className="note">Sign in to buy, sell, or rent your gear</div>
-            <p className={`message ${loginMsg.type}`} id="login-message" role="status" aria-live="polite">{loginMsg.text}</p>
-          </form>
-
-          <form className="signup-form" id="signup-form" onSubmit={onSignup} noValidate>
-            <FormField variant="auth" label="Full Name" name="name" id="signup-name" placeholder="John Doe" autoComplete="name" value={signupForm.values.name} error={signupForm.errors.name} onChange={signupForm.handleChange} onBlur={signupForm.handleBlur} />
-            <FormField variant="auth" label="Email" name="email" id="signup-email" type="email" placeholder="you@example.com" autoComplete="email" value={signupForm.values.email} error={signupForm.errors.email} onChange={signupForm.handleChange} onBlur={signupForm.handleBlur} />
-            <FormField variant="auth" label="Password" name="password" id="signup-password" type="password" placeholder="Create password" autoComplete="new-password" hintId="password-hint" value={signupForm.values.password} error={signupForm.errors.password} onChange={signupForm.handleChange} onBlur={signupForm.handleBlur} hint={<div className="hint" id="password-hint">Minimum 8 characters.</div>} />
-            <FormField variant="auth" label="Confirm Password" name="confirm" id="signup-confirm" type="password" placeholder="Repeat password" autoComplete="new-password" value={signupForm.values.confirm} error={signupForm.errors.confirm} onChange={signupForm.handleChange} onBlur={signupForm.handleBlur} />
-            <button type="submit">Create Account</button>
-            <div className="note">Join ConsoleVault &amp; start trading</div>
-            <p className={`message ${signupMsg.type}`} id="signup-message" role="status" aria-live="polite">{signupMsg.text}</p>
-          </form>
-        </div>
-      </section>
-      <Html as="footer" className="login-footer reveal" html={footerHtml.replace(/^\s*<footer[^>]*>/, "").replace(/<\/footer>\s*$/, "")} />
+      <Field
+        name="password"
+        type="password"
+        label="New password"
+        minLength={12}
+        maxLength={128}
+        hint={passwordHint}
+        autoComplete="new-password"
+      />
+      <Field
+        name="confirm"
+        type="password"
+        label="Confirm password"
+        maxLength={128}
+        autoComplete="new-password"
+      />
     </>
+  );
+}
+export function checkPasswords(values) {
+  const issue = passwordIssue(values.password);
+  if (issue) throw Error(issue);
+  if (values.password !== values.confirm)
+    throw Error("The passwords don’t match.");
+  delete values.confirm;
+}
+export default function Login() {
+  const { pathname } = useLocation();
+  return (
+    <AccessFrame>
+      <AccessForm key={pathname} />
+    </AccessFrame>
+  );
+}
+function AccessForm() {
+  const { pathname, hash, state, search } = useLocation();
+  const navigate = useNavigate();
+  const mode = pathname.split("/")[1].toLowerCase();
+  const {
+    act,
+    user,
+    loading,
+    expired,
+    devMail,
+    google,
+    error: connection,
+    refresh,
+  } = useAuth();
+  const { showMessage } = useUI();
+  const [pending, setPending] = useState(false),
+    [sent, setSent] = useState(false);
+  const oauthError = new URLSearchParams(search).get("error");
+  const [error, setError] = useState(
+    oauthError === "existing"
+      ? "This address already has a password account. Sign in with your password."
+      : oauthError
+        ? "Google sign-in failed. Please try again."
+        : "",
+  );
+  const destination =
+    /^\/(orders|order-confirmation|settings|account|checkout)(\?|$)/.test(
+      state?.from,
+    )
+      ? state.from
+      : "/account";
+  const finish = ["verify", "reset"].includes(mode);
+  if (user && !finish && mode !== "forgot")
+    return <Navigate to={destination} replace />;
+  async function submit(e) {
+    e.preventDefault();
+    if (pending) return;
+    const values = Object.fromEntries(new FormData(e.currentTarget));
+    setPending(true);
+    setError("");
+    try {
+      if (finish) {
+        checkPasswords(values);
+        values.token = hash.slice(1);
+      }
+      await act(mode, values);
+      if (mode === "signup" || mode === "forgot") setSent(true);
+      else if (mode === "reset") {
+        showMessage("Password updated. Sign in again.");
+        navigate("/login", { replace: true });
+      } else
+        showMessage(
+          mode === "verify" ? "Email verified. Welcome!" : "Welcome back.",
+        );
+      if (mode === "verify") navigate(destination, { replace: true });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <section
+      className="accessForm glass panel stack"
+      id="authSection"
+      tabIndex="-1"
+      aria-labelledby="authTitle"
+    >
+      {["login", "signup"].includes(mode) ? (
+        <nav className="accessTabs" aria-label="Account access">
+          <NavLink to="/login" state={state}>
+            Login
+          </NavLink>
+          <NavLink to="/signup" state={state}>
+            Sign up
+          </NavLink>
+        </nav>
+      ) : (
+        <span className="eyebrow">
+          <KeyRound /> ConsoleVault account
+        </span>
+      )}
+      <h1 id="authTitle">{sent ? "Check your email" : titles[mode]}</h1>
+      {connection && (
+        <div role="alert">
+          {connection} <button onClick={refresh}>Reconnect</button>
+        </div>
+      )}
+      {expired && mode === "login" && (
+        <p role="status">Your session expired. Sign in again to continue.</p>
+      )}
+      {sent ? (
+        <>
+          <p role="status">
+            {mode === "signup"
+              ? "Open the verification link to set your password."
+              : "If the account exists, we’ll send a reset link."}{" "}
+            Links expire after 30 minutes.
+          </p>
+          {devMail && (
+            <p>Local demo mail appears in the terminal running the server.</p>
+          )}
+          <button onClick={() => setSent(false)}>Request another link</button>
+        </>
+      ) : (
+        <>
+          {mode === "signup" && (
+            <p>Verify your email first, then choose your password.</p>
+          )}
+          {mode === "verify" && (
+            <p>Choose a password to finish creating your account.</p>
+          )}
+          {mode === "forgot" && (
+            <p>Enter your account email to request a reset link.</p>
+          )}
+          <form onSubmit={submit} className="stack" aria-busy={pending}>
+            {mode === "signup" && (
+              <Field
+                name="name"
+                autoComplete="name"
+                label="Display name"
+                maxLength={80}
+              />
+            )}
+            {!finish && (
+              <Field
+                name="email"
+                label="Email address"
+                type="email"
+                placeholder="you@example.com"
+                autoComplete="email"
+                maxLength={254}
+              />
+            )}
+            {mode === "login" && (
+              <>
+                <Field
+                  name="password"
+                  label="Password"
+                  type="password"
+                  autoComplete="current-password"
+                  maxLength={128}
+                />
+                <Link to="/forgot" state={state}>
+                  Forgot password?
+                </Link>
+              </>
+            )}
+            {finish && <PasswordFields />}
+            {error && <p role="alert">{error}</p>}
+            <button
+              className="primary"
+              disabled={pending || loading || !!connection}
+            >
+              {pending
+                ? "Please wait…"
+                : {
+                    signup: "Send verification link",
+                    forgot: "Send reset link",
+                    verify: "Verify and sign in",
+                    reset: "Save password",
+                    login: "Sign in",
+                  }[mode]}
+              {!pending && <ArrowRight aria-hidden="true" />}
+            </button>
+          </form>
+          {google && ["login", "signup"].includes(mode) && (
+            <a href="/api/google" className="button">
+              Continue with Google
+            </a>
+          )}
+        </>
+      )}
+      {mode === "login" ? (
+        <p>
+          New here?{" "}
+          <Link to="/signup" state={state}>
+            Create account
+          </Link>
+        </p>
+      ) : (
+        <Link to="/login" state={state}>
+          Back to sign in
+        </Link>
+      )}
+      {finish && (
+        <Link to={mode === "verify" ? "/signup" : "/forgot"}>
+          Request a new link
+        </Link>
+      )}
+    </section>
   );
 }

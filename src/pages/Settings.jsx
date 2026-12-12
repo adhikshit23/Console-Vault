@@ -1,29 +1,113 @@
-import { useMemo } from "react";
-import PageShell from "../components/PageShell";
-import FormField from "../components/FormField";
-import { useForm } from "../hooks/useForm";
-import { required } from "../utils/validators";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import Field from "../components/Field";
+import Dialog from "../components/Dialog";
 import { useAuth } from "../context/AuthContext";
 import { useUI } from "../context/UIContext";
-
-const rules = { name: [required("Display name")] };
-
+import { PasswordFields, checkPasswords } from "./Login";
 export default function Settings() {
-  const { user, updateName } = useAuth();
-  const { showMessage } = useUI();
-  const initial = useMemo(() => ({ name: user?.name || "" }), [user?.email]);
-  const form = useForm(initial, rules);
-  const submit = form.handleSubmit(({ name }) => {
-    updateName(name.trim());
-    showMessage("Settings saved successfully", "success");
-  });
+  const { user, act } = useAuth(),
+    { showMessage } = useUI(),
+    navigate = useNavigate();
+  const [deleting, ask] = useState(false),
+    [pending, setPending] = useState(false),
+    [error, setError] = useState({});
+  const submit = (route) => async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const values = Object.fromEntries(new FormData(form));
+    setPending(true);
+    setError({});
+    try {
+      if (route === "password") checkPasswords(values);
+      await act(route, values);
+      if (route === "delete") navigate("/", { replace: true });
+      if (route === "password") form.reset();
+      showMessage(
+        {
+          profile: "Profile updated.",
+          password: "Password updated. Other sessions ended.",
+          delete: "Account deleted.",
+        }[route],
+      );
+    } catch (err) {
+      setError({ [route]: err.message });
+    } finally {
+      setPending(false);
+    }
+  };
+  const current = (
+    <Field
+      name="current"
+      label="Current password"
+      type="password"
+      autoComplete="current-password"
+      maxLength={128}
+    />
+  );
   return (
-    <PageShell title="Account Settings">
-      <form className="cv-form" id="settingsForm" onSubmit={submit} noValidate>
-        <FormField label="Display Name" name="name" id="settingName" value={form.values.name} error={form.errors.name} onChange={form.handleChange} onBlur={form.handleBlur} />
-        <FormField label="Email" name="email" id="settingEmail" type="email" value={user?.email || ""} readOnly onChange={() => {}} />
-        <button type="submit" className="cv-btn-primary">Save Changes</button>
+    <section className="narrow stack">
+      <h1>Profile and security</h1>
+      <form className="panel glass stack" onSubmit={submit("profile")}>
+        <Field
+          name="name"
+          label="Display name"
+          defaultValue={user.name}
+          maxLength={80}
+          autoComplete="name"
+        />
+        <p>{user.email} · Verified email</p>
+        {error.profile && <p role="alert">{error.profile}</p>}
+        <button className="primary" disabled={pending}>
+          Save profile
+        </button>
       </form>
-    </PageShell>
+      {user.hasPassword ? (
+        <>
+          <form className="panel glass stack" onSubmit={submit("password")}>
+            <h2>Change password</h2>
+            {current}
+            <PasswordFields />
+            {error.password && <p role="alert">{error.password}</p>}
+            <button disabled={pending}>
+              {pending ? "Saving…" : "Update password"}
+            </button>
+          </form>
+          <button
+            className="danger"
+            onClick={() => {
+              setError({});
+              ask(true);
+            }}
+          >
+            Delete account
+          </button>
+        </>
+      ) : (
+        <p>
+          <Link to="/forgot">Set a password by email</Link> before changing
+          credentials or deleting your Google account profile here.
+        </p>
+      )}
+      {deleting && (
+        <Dialog
+          title="Delete your account?"
+          close={() => !pending && ask(false)}
+        >
+          <form className="stack" onSubmit={submit("delete")}>
+            <p>
+              Your profile, sessions and demo orders will be permanently
+              deleted. Browser listings, cart and support messages stay
+              separate.
+            </p>
+            {current}
+            {error.delete && <p role="alert">{error.delete}</p>}
+            <button className="danger" disabled={pending}>
+              {pending ? "Deleting…" : "Permanently delete account"}
+            </button>
+          </form>
+        </Dialog>
+      )}
+    </section>
   );
 }

@@ -1,71 +1,116 @@
-import { useEffect } from "react";
-import { Route, Routes } from "react-router-dom";
-import { useDispatch } from "react-redux";
-import { fetchCatalog } from "./store/catalogSlice";
+import { Component, lazy } from "react";
+import { Navigate, Routes, Route, useLocation } from "react-router-dom";
+import { departments, info } from "./data/routes";
 import Layout from "./components/Layout";
 import RequireAuth from "./components/RequireAuth";
 import Home from "./pages/Home";
 import ProductList from "./pages/ProductList";
-import StaticPage from "./pages/StaticPage";
-import Rentals from "./pages/Rentals";
-import Contact from "./pages/Contact";
-import Checkout from "./pages/Checkout";
-import OrderConfirmation from "./pages/OrderConfirmation";
-import Orders from "./pages/Orders";
 import Account from "./pages/Account";
-import Settings from "./pages/Settings";
-import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
-import Sell from "./pages/Sell";
-
-const GAME_FILTERS = [
-  { cat: "action", label: "Action" },
-  { cat: "adventure", label: "Adventure" },
-  { cat: "rpg", label: "RPG" },
-];
-
-const guard = (el) => <RequireAuth>{el}</RequireAuth>;
-
+const Contact = lazy(() => import("./pages/Contact"));
+const Product = lazy(() => import("./pages/Product"));
+const Checkout = lazy(() => import("./pages/Checkout"));
+const Orders = lazy(() => import("./pages/Orders"));
+const Login = lazy(() => import("./pages/Login"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Rentals = lazy(() => import("./pages/Rentals"));
+const Sell = lazy(() => import("./pages/Sell"));
+const StaticPage = lazy(() => import("./pages/StaticPage"));
+class Boundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (this.state.failed)
+      return (
+        <main className="narrow glass panel stack" role="alert">
+          <h1>We couldn’t open this page</h1>
+          <p>Reload the page to try again or return to the store.</p>
+          <button onClick={() => location.reload()}>Reload</button>
+          <a href="/">Back to store</a>
+        </main>
+      );
+    return this.props.children;
+  }
+}
 export default function App() {
-  const dispatch = useDispatch();
-  useEffect(() => {
-    dispatch(fetchCatalog());
-  }, [dispatch]);
-
+  const { search } = useLocation();
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-
-      <Route element={<Layout />}>
-        <Route index element={<Home />} />
-        <Route path="/cart" element={<Home />} />
-        <Route
-          path="/games"
-          element={
-            <ProductList
-              categories={["game", "action", "adventure", "rpg"]}
-              filters={GAME_FILTERS}
-              names={{ all: "All Games", action: "Action Games", adventure: "Adventure Games", rpg: "RPG Games" }}
-              subtitle="Explore our featured collection of new and pre-owned games."
+    <Boundary>
+      <Routes>
+        <Route element={<Layout account />}>
+          {["login", "signup", "forgot", "reset", "verify"].map((name) => (
+            <Route key={name} path={name} element={<Login />} />
+          ))}
+        </Route>
+        <Route element={<Layout />}>
+          <Route index element={<Home />} />
+          <Route
+            path="cart"
+            element={<Navigate to="/" replace state={{ cart: true }} />}
+          />
+          {Object.keys(departments).map((name) => (
+            <Route
+              key={name}
+              path={name}
+              element={<ProductList group={name} />}
             />
-          }
-        />
-        <Route path="/consoles" element={<ProductList categories={["console"]} filters={[]} names={{ all: "All Consoles" }} subtitle="Explore our featured collection of new and pre-owned consoles." />} />
-        <Route path="/accessories" element={<ProductList categories={["accessory"]} filters={[]} names={{ all: "All Accessories" }} subtitle="Explore our featured collection of new and pre-owned accessories." />} />
-        <Route path="/pc-components" element={<ProductList categories={["pc"]} filters={[]} names={{ all: "All PC Components" }} subtitle="Explore our featured collection of new and pre-owned pc components." />} />
-        <Route path="/rentals" element={<Rentals />} />
-        <Route path="/contact" element={<Contact />} />
-        <Route path="/checkout" element={guard(<Checkout />)} />
-        <Route path="/sell" element={<Sell />} />
-        <Route path="/order-confirmation" element={<OrderConfirmation />} />
-        <Route path="/orders" element={guard(<Orders />)} />
-        <Route path="/account" element={guard(<Account />)} />
-        <Route path="/settings" element={guard(<Settings />)} />
-        {["about", "terms", "refund", "shipping", "privacy", "tradein", "wallet", "team", "support"].map((n) => (
-          <Route key={n} path={`/${n}`} element={<StaticPage name={n} />} />
-        ))}
-        <Route path="*" element={<NotFound />} />
-      </Route>
-    </Routes>
+          ))}
+          {Object.keys(info).map((name) => (
+            <Route
+              key={name}
+              path={name}
+              element={<StaticPage key={name} name={name} />}
+            />
+          ))}
+          <Route path="product/:id" element={<Product />} />
+          <Route path="rentals/:id?" element={<Rentals />} />
+          <Route path="sell/:id?" element={<Sell />} />
+          <Route path="contact" element={<Contact />} />
+          <Route
+            path="checkout"
+            element={
+              <RequireAuth>
+                <Checkout />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="orders"
+            element={
+              <RequireAuth>
+                <Orders />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="order-confirmation"
+            element={
+              <RequireAuth>
+                <Orders key={search} confirmation />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="account"
+            element={
+              <RequireAuth>
+                <Account />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="settings"
+            element={
+              <RequireAuth>
+                <Settings />
+              </RequireAuth>
+            }
+          />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </Boundary>
   );
 }

@@ -1,11 +1,13 @@
 import { Link } from "react-router-dom";
-import PageShell from "../components/PageShell";
-
 export default function NotFound() {
   return (
-    <PageShell title="Page not found">
-      <p>We couldn't find that page.</p>
-      <p style={{ marginTop: 16 }}><Link to="/"><button className="cv-btn-primary">Back to home</button></Link></p>
-    </PageShell>
+    <div className="narrow glass panel stack">
+      <span className="eyebrow">404</span>
+      <h1>Page not found</h1>
+      <p>This link doesn’t lead to a page in the store.</p>
+      <Link className="button primary" to="/">
+        Return home
+      </Link>
+    </div>
   );
 }
