@@ -536,7 +536,29 @@ test("MySQL sale and rental histories preserve events and private, server-priced
       condition: "Good",
     },
   };
-  const sale = await api("listings", createSale, a.cookie);
+  const urls = [
+    "https://example.test/front.jpg",
+    "https://example.test/back.jpg",
+  ];
+  for (const images of [
+    [urls[0], "http://invalid.test/file"],
+    Array.from({ length: 7 }, (_, i) => urls[0] + i),
+    ["/api/photo?id=unowned"],
+    ["data:image/jpeg;base64,aGVsbG8="],
+  ]) {
+    await api(
+      "listings",
+      { ...createSale, item: { ...createSale.item, images } },
+      a.cookie,
+      400,
+    );
+  }
+  const sale = await api(
+    "listings",
+    { ...createSale, item: { ...createSale.item, image: urls[0] } },
+    a.cookie,
+  );
+  assert.deepEqual(sale.images, [urls[0]]);
   const update = {
     kind: "sale",
     id: sale.id,
@@ -550,7 +572,12 @@ test("MySQL sale and rental histories preserve events and private, server-priced
     a.cookie,
     400,
   );
-  await api("listings", update, a.cookie);
+  await api(
+    "listings",
+    { ...update, item: { ...update.item, images: urls } },
+    a.cookie,
+  );
+  assert.deepEqual((await api("market", null, a.cookie)).sales[0].images, urls);
   await api("listings", { ...update, action: "sold" }, a.cookie);
   await api("listings", { ...update, action: "deleted" }, a.cookie);
   const listing = await api(
@@ -560,6 +587,7 @@ test("MySQL sale and rental histories preserve events and private, server-priced
       action: "created",
       item: {
         consoleName: "Sample Switch",
+        images: urls,
         type: "Switch",
         condition: "Good",
         city: "Karnal",
@@ -583,6 +611,13 @@ test("MySQL sale and rental histories preserve events and private, server-priced
     total: 1,
     phone: "discard-me",
   };
+  assert.deepEqual(listing.images, urls);
+  await api(
+    "requests",
+    { ...booking, listingId: "RENT-SEED-1" },
+    a.cookie,
+    404,
+  );
   await api("requests", booking, b.cookie, 404);
   await api("requests", { ...booking, hours: 1 }, a.cookie, 400);
   await api(
@@ -603,6 +638,7 @@ test("MySQL sale and rental histories preserve events and private, server-priced
   await api("requests", booking, a.cookie, 404);
   const market = await api("market", null, a.cookie);
   assert.equal(market.sales.length + market.rentals.length, 0);
+  assert.deepEqual(await db.all("SELECT id FROM listing_photos"), []);
   assert.equal(market.requests[0].total, 625);
   assert.equal((await api("market", null, b.cookie)).requests.length, 0);
   const log = await api("history?kind=listings", null, a.cookie);
@@ -645,4 +681,59 @@ test("signup checks the 13+ cutoff before sending mail and again at verification
   await api("profile", data, cookie, 400);
   await api("login", { ...data, password }, "", 400);
   assert.equal((await api("session", null, cookie)).user.dob, max);
+});
+
+test("uploaded photos are private, survive edits, and are removed with the listing", async (t) => {
+  const { api, create, origin } = await setup(t);
+  const owner = await create(email),
+    other = await create("other@example.test");
+  const { readFileSync } = await import("node:fs");
+  const jpeg = readFileSync(
+    new URL("../artwork/consolePh.jpg", import.meta.url),
+  );
+  const link = "https://example.test/back.jpg";
+  const item = {
+    name: "Test console",
+    category: "Consoles",
+    price: 100,
+    description: "Console",
+    condition: "Good",
+  };
+  const listing = await api(
+    "listings",
+    {
+      kind: "sale",
+      action: "created",
+      item: {
+        ...item,
+        images: ["data:image/jpeg;base64," + jpeg.toString("base64"), link],
+      },
+    },
+    owner.cookie,
+  );
+  const photo = listing.images[0];
+  assert.ok(photo.startsWith("/api/photo?id="));
+  const get = async (cookie) => fetch(origin + photo, { headers: { cookie } });
+  assert.equal((await get(other.cookie)).status, 404);
+  const response = await get(owner.cookie);
+  assert.equal(response.headers.get("content-type"), "image/jpeg");
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), jpeg);
+  await api(
+    "listings",
+    {
+      kind: "sale",
+      action: "updated",
+      id: listing.id,
+      item: { ...item, images: [link, photo] },
+    },
+    owner.cookie,
+  );
+  const { sales } = await api("market", null, owner.cookie);
+  assert.deepEqual(sales[0].images, [link, photo]);
+  await api(
+    "listings",
+    { kind: "sale", action: "deleted", id: listing.id },
+    owner.cookie,
+  );
+  assert.equal((await get(owner.cookie)).status, 404);
 });

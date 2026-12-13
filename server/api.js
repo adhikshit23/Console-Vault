@@ -42,7 +42,7 @@ function profileFields(data) {
   );
   return { name, dob };
 }
-async function body(req) {
+async function body(req, limit = 16384) {
   requireThat(
     req.headers["content-type"]?.split(";")[0] === "application/json",
     "JSON required.",
@@ -52,14 +52,14 @@ async function body(req) {
   try {
     // Vercel can supply parsed JSON. Local Node and Vite provide a stream.
     requireThat(
-      Number(req.headers["content-length"] || 0) <= 16384,
+      Number(req.headers["content-length"] || 0) <= limit,
       "Request is too large.",
       413,
     );
     if (req.body !== undefined) {
       data = req.body;
       requireThat(
-        Buffer.byteLength(JSON.stringify(data)) <= 16384,
+        Buffer.byteLength(JSON.stringify(data)) <= limit,
         "Request is too large.",
         413,
       );
@@ -68,7 +68,7 @@ async function body(req) {
       const chunks = [];
       for await (const chunk of req) {
         size += chunk.length;
-        requireThat(size <= 16384, "Request is too large.", 413);
+        requireThat(size <= limit, "Request is too large.", 413);
         chunks.push(chunk);
       }
       data = JSON.parse(Buffer.concat(chunks).toString());
@@ -280,6 +280,18 @@ export function createApi({
           return json(await orders(db, user, url.searchParams.get("id")));
         if (route === "cart")
           return json(await db.transaction((tx) => readCart(tx, user)));
+        if (route === "photo") {
+          const row = await db.one(
+            "SELECT jpeg FROM listing_photos WHERE user_id=? AND id=?",
+            user,
+            url.searchParams.get("id"),
+          );
+          requireThat(row?.jpeg, "Photo unavailable.", 404);
+          res.setHeader("Content-Type", "image/jpeg");
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+          return res.end(row.jpeg);
+        }
         if (route === "market") return json(await market(db, user));
         if (route === "history")
           return json(await history(db, user, url.searchParams));
@@ -287,7 +299,7 @@ export function createApi({
       }
       requireThat(req.method === "POST", "Method unavailable.", 405);
       requireThat(req.headers.origin === base, "Request origin rejected.", 403);
-      const data = await body(req);
+      const data = await body(req, route === "listings" ? 1500000 : 16384);
       if (route === "googlesignup") {
         const { name, dob } = profileFields(data);
         const expired = "Google sign-up expired. Continue with Google again.";

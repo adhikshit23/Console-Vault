@@ -98,6 +98,8 @@ On a new Windows machine install MySQL Server 8 with its command-line client and
 
 For a new database on a hosting provider, [ConsoleVault-setup.sql](ConsoleVault-setup.sql) combines the schema and the public starter catalog in one Workbench script. See [Vercel deployment](VERCEL.md) for the connection settings. Regenerate the file with `npm run db:workbench` after changing the schema or catalog.
 
+For an existing database, apply [the listing photos migration](../server/migrations/004-listing-photos.sql) before deploying galleries. Old sale image links still work. Photos uploaded from a device are stored as compressed JPEGs and served only to the listing owner.
+
 For existing installations, run [the Google signup migration](../server/migrations/003-google-signups.sql) before deploying the 13+ signup rule. It adds a table for short-lived Google registrations.
 
 Check for a dob column in users and links. If both are missing, run [the date of birth migration](../server/migrations/002-profile-dob.sql) once before deploying. Old ages cannot determine birth dates. The new app ignores legacy age columns and asks for the date on sign-in. Run `npm run db:seed` once after the tables and application credentials are in place. The managed Windows command `npm run db:local` includes both steps.

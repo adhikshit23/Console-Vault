@@ -1,6 +1,4 @@
 import catalog from "./catalog.js";
-import { samples } from "./market.js";
-import { seeds } from "./rentals.js";
 
 export const departments = {
   games: "Games",
@@ -43,17 +41,9 @@ export const privatePages = {
 };
 // Only built-in inventory belongs in a public sitemap. A listing may belong
 // to a signed-in account or to a guest on this device.
-export const itemPages = new Map([
-  ...catalog.map((p) => ["product/" + p.id, { name: p.title, image: p.image }]),
-  ...seeds.map((p) => [
-    "rentals/" + p.id,
-    { name: p.consoleName + " rental in " + p.city },
-  ]),
-  ...samples.map((p) => [
-    "sell/" + p.id,
-    { name: p.name + " · Marketplace", image: p.image },
-  ]),
-]);
+export const itemPages = new Map(
+  catalog.map((p) => ["product/" + p.id, { name: p.title, image: p.image }]),
+);
 const localItem = /^(sell|rentals)\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 export function meta(path) {
   const slug = path.replace(/^\/|\/$/g, "");
@@ -67,7 +57,7 @@ export function meta(path) {
       image: item?.image,
       description:
         name +
-        " at ConsoleVault. View details and compare prices in the demo marketplace.",
+        " at ConsoleVault. View details and compare prices in the marketplace.",
     };
   }
   const index = Object.hasOwn(pages, slug);

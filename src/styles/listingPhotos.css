@@ -1,0 +1,151 @@
+.photoEditor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--sm);
+}
+.photoEditor legend {
+  font-size: 14px;
+  font-weight: 560;
+  padding: 0 6px;
+}
+.photoEditor .row {
+  gap: 8px 16px;
+}
+.photoEditor input[type="file"] {
+  display: none;
+}
+.photoEditor small {
+  color: var(--muted);
+}
+.photoEditor small[role="alert"] {
+  color: var(--danger, var(--ink));
+}
+.photoLink {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.photoPreviews {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 80px), 1fr));
+  gap: 10px;
+}
+.photoPreview {
+  position: relative;
+  min-width: 0;
+}
+.photoPreview > button:first-child {
+  position: relative;
+  padding: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+}
+.photoPreview > button[aria-pressed="true"] {
+  border-color: var(--link);
+}
+.photoPreview img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photoPreview span,
+.photoCount {
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 20px;
+  color: white;
+  background: #061025d9;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.photoPreview .removePhoto,
+.listingGallery .galleryArrow {
+  position: absolute;
+  z-index: 3;
+  background: #081529d9;
+  color: #fff;
+  border: 1px solid #ffffff61;
+  box-shadow: 0 2px 8px #0003;
+}
+.photoPreview .removePhoto {
+  right: 4px;
+  top: 4px;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+}
+.photoPreview .removePhoto svg {
+  width: 16px;
+  height: 16px;
+}
+.listingGallery.multiple {
+  z-index: 2;
+  isolation: isolate;
+}
+.listingCard .photo {
+  margin: 0;
+  flex-shrink: 0;
+  border-radius: var(--sm);
+}
+.photoTrack {
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  position: absolute;
+  inset: 0;
+}
+.photoTrack::-webkit-scrollbar {
+  display: none;
+}
+.photoTrack:focus-visible {
+  outline-offset: -4px;
+}
+.photoSlide {
+  flex: 0 0 100%;
+  height: 100%;
+  min-width: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.photoSlide img {
+  inset: 0;
+  user-select: none;
+}
+.listingGallery .galleryArrow {
+  top: calc(50% - 20px);
+}
+.listingGallery .previous {
+  left: 8px;
+}
+.listingGallery .next {
+  right: 8px;
+}
+.listingGallery .photoCount {
+  bottom: 12px;
+  letter-spacing: 0.06em;
+}
+.listingGallery .galleryArrow:hover,
+.photoPreview .removePhoto:hover {
+  background: #163875;
+}

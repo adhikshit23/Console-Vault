@@ -6,8 +6,6 @@ import { meta } from "../src/data/routes.js";
 import { productPath, groupFor } from "../src/utils/product.js";
 import catalog from "../src/data/catalog.js";
 import { details } from "../src/data/details.js";
-import { samples } from "../src/data/market.js";
-import { seeds } from "../src/data/rentals.js";
 
 test("catalog details match the current inventory", () => {
   assert.deepEqual(
@@ -22,13 +20,11 @@ test("catalog details match the current inventory", () => {
   }
 });
 
-test("built-in listings have discoverable URLs and personal listings stay out of the sitemap", () => {
+test("catalog items have discoverable URLs and personal listings stay out of the sitemap", () => {
   const origin = "https://example.test";
   const [, sitemap] = discovery("/sitemap.xml", origin);
   for (const [path, name] of [
     ...catalog.map((p) => [productPath(p), p.title]),
-    ...seeds.map((p) => ["/rentals/" + p.id, p.consoleName]),
-    ...samples.map((p) => ["/sell/" + p.id, p.name]),
   ]) {
     const page = meta(path);
     assert.ok(page.found && page.index && page.title.includes(name));
@@ -42,6 +38,8 @@ test("built-in listings have discoverable URLs and personal listings stay out of
     assert.ok(!meta(prefix + "missing").found);
   }
   assert.ok(!meta("/product/missing").found);
+  assert.ok(!meta("/sell/demo-1").found);
+  assert.ok(!meta("/rentals/RENT-SEED-1").found);
 });
 
 test("DOB limits use the Indian calendar day and accept real leap days", async () => {

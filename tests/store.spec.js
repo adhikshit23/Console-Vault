@@ -182,18 +182,43 @@ test("contact, listing and rental request", async ({ page }) => {
   await button(page, "Send message").click();
   await expect(page.locator("main")).toContainText("support inbox");
   await page.goto(base + "/sell");
+  await expect(page.locator("#market")).toContainText("No listings yet");
+  const picker = page.locator('input[type="file"]');
+  await picker.setInputFiles([
+    "public/products/976.webp",
+    "public/products/1086.webp",
+  ]);
+  await button(page, "Use photo 2 as cover").click();
+  await expect(page.locator(".photoPreview")).toHaveCount(2);
   await field(page, "Product name").fill("PlayStation 5 Slim");
   await button(page, "Check market price").click();
   await page.locator("aside button").last().click();
   await field(page, "Description").fill("Good condition");
   await button(page, "Publish listing").click();
+  const count = page.locator(".photoCount");
+  await expect(count).toHaveText("1 / 2");
+  await button(page, "Next photo").click();
+  await expect(count).toHaveText("2 / 2");
+  await page.locator(".photoTrack").press("ArrowLeft");
+  await expect(count).toHaveText("1 / 2");
   await page
     .getByRole("link", { name: "PlayStation 5 Slim", exact: true })
     .click();
   await expect(page.locator("h1")).toHaveText("PlayStation 5 Slim");
   await page.reload();
   await expect(page.locator("h1")).toHaveText("PlayStation 5 Slim");
+  await page.setViewportSize({ width: 360, height: 770 });
+  await button(page, "Next photo").click();
+  await expect(count).toHaveText("2 / 2");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
   await button(page, "Edit listing").click();
+  await button(page, "Remove photo 2").click();
+  await expect(page.locator(".photoPreview")).toHaveCount(1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
   await expect(field(page, "Product name")).toHaveValue("PlayStation 5 Slim");
   await field(page, "Product name").fill("New title");
   await button(page, "Save changes").click();
@@ -202,6 +227,11 @@ test("contact, listing and rental request", async ({ page }) => {
   await button(page, "Delete listing").click();
   await expect(page.locator("#market")).not.toContainText("New title");
   await page.goto(base + "/rentals?tab=list");
+  await picker.setInputFiles([
+    "public/products/976.webp",
+    "public/products/1086.webp",
+  ]);
+  await expect(page.locator(".photoPreview")).toHaveCount(2);
   await field(page, "Console name").fill("<b>Sample</b>");
   await field(page, "City or area").fill("Demo city");
   await field(page, "Display name").fill("Owner");
@@ -212,6 +242,8 @@ test("contact, listing and rental request", async ({ page }) => {
   );
   await page.locator(".tiles article").first().getByRole("link").click();
   await expect(page.locator("h1")).toHaveText("<b>Sample</b>");
+  await button(page, "Previous photo").click();
+  await expect(count).toHaveText("2 / 2");
   await button(page, "Rent this console").click();
   await button(page, "Increase Hours").click();
   await button(page, "Increase Extra controllers").click();
@@ -283,8 +315,6 @@ test("automated accessibility scan", async ({ page }) => {
     "",
     "games",
     "product/s1245620",
-    "rentals/RENT-SEED-1",
-    "sell/demo-1",
     "rentals",
     "sell",
     "login",
@@ -441,12 +471,7 @@ test("clickable products, independent controls, image viewer and listing pages",
   await page.reload();
   await expect(page.locator(".facts dt")).toHaveCount(3);
   await page.setViewportSize({ width: 320, height: 740 });
-  for (const path of [
-    "product/s1817070",
-    "product/976",
-    "rentals/RENT-SEED-1",
-    "sell/demo-1",
-  ]) {
+  for (const path of ["product/s1817070", "product/976"]) {
     const response = await page.goto(base + "/" + path);
     expect(response.status()).toBe(200);
     await expect(page.locator(".detailInfo h1")).toBeVisible();
@@ -454,7 +479,13 @@ test("clickable products, independent controls, image viewer and listing pages",
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(320);
   }
-  for (const path of ["product/missing", "rentals/missing", "sell/missing"]) {
+  for (const path of [
+    "product/missing",
+    "rentals/missing",
+    "sell/missing",
+    "rentals/RENT-SEED-1",
+    "sell/demo-1",
+  ]) {
     const response = await page.goto(base + "/" + path);
     expect(response.status()).toBe(404);
     await expect(page.locator("h1")).toHaveText("Page not found");
@@ -505,12 +536,27 @@ test("signed-in activity follows the account after clearing browser storage", as
   await expect(page.locator(".activity")).toContainText("Item added");
   await expect(page.locator(".activity")).toContainText("Saved items changed");
   await page.goto(base + "/sell");
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles(["public/products/976.webp", "public/products/1086.webp"]);
+  await expect(page.locator(".photoPreview")).toHaveCount(2);
   await field(page, "Product name").fill("Test listing");
   await field(page, "Asking price (₹)").fill("3200");
   await field(page, "Description").fill("Lightly used");
   await button(page, "Publish listing").click();
   await button(page, "Mark sold").click();
   await expect(page.locator("#market")).toContainText("Sold");
+  await page.reload();
+  await button(page, "Next photo").click();
+  await expect(page.locator(".photoCount")).toHaveText("2 / 2");
+  await expect
+    .poll(() =>
+      page
+        .locator(".photoSlide img")
+        .last()
+        .evaluate((img) => img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
   await page.goto(base + "/rentals?tab=list");
   await field(page, "Console name").fill("Test console");
   await field(page, "City or area").fill("Pune");

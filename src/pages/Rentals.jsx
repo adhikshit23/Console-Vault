@@ -3,8 +3,9 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { MapPin, Gamepad2, Minus, Plus } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useUI } from "../context/UIContext";
-import { seeds } from "../data/rentals";
-import { byId, productPath, rupees } from "../utils/product";
+import { ListingGallery, PhotoEditor } from "../components/ListingPhotos";
+import { photosOf, validGuestPhotos } from "../utils/listingPhotos";
+import { rupees } from "../utils/product";
 import { records, write } from "../utils/storage";
 import Field from "../components/Field";
 import Dialog from "../components/Dialog";
@@ -25,6 +26,7 @@ const listed = "consolevault_rental_listings",
   requested = "consolevault_rental_bookings";
 const strings = (item, keys) => keys.every((k) => typeof item[k] === "string");
 const validListing = (item) =>
+  validGuestPhotos(item) &&
   !item.id.startsWith("RENT-SEED-") &&
   strings(item, [
     "consoleName",
@@ -51,6 +53,8 @@ const phone = {
   autoComplete: "off",
 };
 function Listing({ save, name }) {
+  const [images, setImages] = useState([]),
+    [uploading, setUploading] = useState(false);
   const [pending, busy] = useState(false),
     [error, setError] = useState("");
   async function submit(event) {
@@ -59,7 +63,8 @@ function Listing({ save, name }) {
     for (const key in row) row[key] = row[key].trim();
     for (const [k] of amounts) row[k] = Number(row[k]);
     delete row.phone;
-    if (pending) return;
+    row.images = images;
+    if (pending || uploading) return;
     busy(true);
     try {
       await save({ ...row, id: crypto.randomUUID() });
@@ -105,6 +110,13 @@ function Listing({ save, name }) {
         />
         <Field name="phone" {...phone} />
       </div>
+      <PhotoEditor
+        images={images}
+        onChange={setImages}
+        busy={uploading}
+        setBusy={setUploading}
+        disabled={pending}
+      />
       <Field
         name="notes"
         label="Notes (optional)"
@@ -113,7 +125,7 @@ function Listing({ save, name }) {
         maxLength={400}
       />
       {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={pending}>
+      <button className="primary" disabled={pending || uploading}>
         {pending ? "Saving…" : "List my console"}
       </button>
     </form>
@@ -269,20 +281,18 @@ function RentalPage({ accountId, market }) {
     [city, setCity] = useState("");
   const { user } = useAuth(),
     { showMessage } = useUI();
-  const inventory = [...items, ...seeds];
-  const matches = inventory.filter(
+  const matches = items.filter(
     (item) =>
       (type === "All" || item.type === type) &&
       item.city.toLowerCase().includes(city.trim().toLowerCase()),
   );
   function persist(key, next, change) {
-    change(next);
     if (!accountId && !write(key, next))
-      showMessage(
-        "Storage unavailable. Changes will only last on this page.",
-        "error",
+      throw Error(
+        "Could not save to this browser. Free some storage or sign in.",
       );
-    else showMessage(key === listed ? "Console listed" : "Demo request saved");
+    change(next);
+    showMessage(key === listed ? "Console listed" : "Demo request saved");
   }
   const booking = active && (
     <Booking
@@ -305,29 +315,26 @@ function RentalPage({ accountId, market }) {
     />
   );
   if (id) {
-    const item = inventory.find((row) => row.id === id);
+    const item = items.find((row) => row.id === id);
     if (!item) return <NotFound />;
-    const model = byId.get(item.catalogId);
     return (
       <DetailView
         group="rentals"
         label="Rentals"
         title={item.consoleName}
         visual={
-          <div className="rentalArt">
-            {model ? (
-              <img src={model.image} alt={model.title} />
-            ) : (
-              <>
-                <Gamepad2 aria-hidden="true" />
-                <strong>{item.type}</strong>
-              </>
-            )}
-            <span className="row">
-              <MapPin />
-              {item.city}
-            </span>
-          </div>
+          photosOf(item).length ? (
+            <ListingGallery item={item} key={item.id} />
+          ) : (
+            <div className="rentalArt">
+              <Gamepad2 aria-hidden="true" />
+              <strong>{item.type}</strong>
+              <span className="row">
+                <MapPin />
+                {item.city}
+              </span>
+            </div>
+          )
         }
       >
         <span className="eyebrow detailCategory">
@@ -362,9 +369,7 @@ function RentalPage({ accountId, market }) {
         <button className="primary" onClick={() => select(item)}>
           <Gamepad2 /> Rent this console
         </button>
-        {model && (
-          <Link to={productPath(model)}>View this model in the store</Link>
-        )}
+
         <small>
           {accountId
             ? "Demo requests are saved in your account."
@@ -448,6 +453,7 @@ function RentalPage({ accountId, market }) {
           <div className="tiles">
             {matches.map((item) => (
               <article className="glass panel stack listingCard" key={item.id}>
+                {!!photosOf(item).length && <ListingGallery item={item} />}
                 <div className="between">
                   <span className="eyebrow">
                     <MapPin />
@@ -486,7 +492,11 @@ function RentalPage({ accountId, market }) {
             ))}
           </div>
           {!matches.length && (
-            <p role="status">No matches. Try a different city or console.</p>
+            <p role="status">
+              {items.length
+                ? "No matches. Try a different city or console."
+                : "No rentals yet. List a console to get started."}
+            </p>
           )}
         </>
       )}

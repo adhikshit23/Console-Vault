@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { categories } from "../src/data/market.js";
-import { seeds } from "../src/data/rentals.js";
+import { withPhotos, savePhotos } from "./photos.js";
+import { imageLink, photosOf } from "../src/utils/listingPhotos.js";
 import { clean, requireThat } from "./security.js";
 
 const sales =
@@ -22,17 +23,8 @@ function integer(value, min, max) {
   return value;
 }
 function saleFields(p) {
-  const image = clean(p.image ?? "", "image URL", 1500, 0);
-  if (image) {
-    let url;
-    try {
-      url = new URL(image);
-    } catch {}
-    requireThat(
-      url?.protocol === "https:" && !url.username && !url.password,
-      "Use a valid HTTPS image link.",
-    );
-  }
+  const first = photosOf(p)?.[0];
+  const image = imageLink(first) ? first : "";
   return [
     clean(p.name, "product name", 100),
     allowed(p.category, categories),
@@ -70,6 +62,7 @@ export async function market(db, user) {
     ),
     db.all(requests + " WHERE user_id=? ORDER BY created DESC", user),
   ]);
+  await withPhotos(db, user, [...saleItems, ...rentalItems]);
   return { sales: saleItems, rentals: rentalItems, requests: bookings };
 }
 export async function changeListing(tx, user, data) {
@@ -138,6 +131,8 @@ export async function changeListing(tx, user, data) {
     }
   }
   const saved = await find();
+  const images = await savePhotos(tx, user, id, action, item);
+  saved.images = images.length ? images : photosOf(saved);
   await tx.run(
     "INSERT INTO listing_history (user_id,listing_id,kind,created,action,snapshot) VALUES(?,?,?,?,?,?)",
     user,
@@ -151,13 +146,11 @@ export async function changeListing(tx, user, data) {
 }
 export async function book(tx, user, data) {
   const id = clean(data.listingId, "rental", 48);
-  const item =
-    seeds.find((row) => row.id === id) ||
-    (await tx.one(
-      rentals + " WHERE id=? AND user_id=? AND status='Active' FOR UPDATE",
-      id,
-      user,
-    ));
+  const item = await tx.one(
+    rentals + " WHERE id=? AND user_id=? AND status='Active' FOR UPDATE",
+    id,
+    user,
+  );
   requireThat(item, "This rental is no longer available.", 404);
   const hours = integer(data.hours, item.minHours, 168);
   const extra = integer(data.extraControllers, 0, 12);

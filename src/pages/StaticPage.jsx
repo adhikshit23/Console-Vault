@@ -85,22 +85,22 @@ const content = {
         or Google account identifier, sessions and demo orders on its server.
         Your date of birth stays private. Email sign-in updates your display
         name and date of birth. When you sign in, it also stores your cart and
-        saved items, cart changes, sale and rental listings, listing changes and
-        rental requests. Removing a listing keeps its history. Account deletion
-        removes all of these account records. Stock changes remain without a
-        link to your order. Checkout addresses and sample rental phone numbers
-        stay on your device. Messages submitted through Contact remain in the
-        support inbox with your name and email.
+        saved items, cart changes, sale and rental listings, uploaded photos,
+        listing changes and rental requests. Removing a listing keeps its
+        history. Account deletion removes all of these account records. Stock
+        changes remain without a link to your order. Checkout addresses and
+        sample rental phone numbers stay on your device. Messages submitted
+        through Contact remain in the support inbox with your name and email.
       </p>
       <h2>Cookies and storage</h2>
       <p>
         Essential cookies maintain sign-in and the optional Google sign-in flow.
         The session expires after seven days. Guests share this browser’s local
-        cart, saved items, demo listings and rental activity. Guest cart items
-        and saved products move to your account at sign-in. Guest listings and
-        requests remain separate on this device. Use sample details. Clear site
-        data to erase it. Theme storage is optional and can be changed through
-        Cookie settings below.
+        cart, saved items, listings, photos and rental activity. Guest cart
+        items and saved products move to your account at sign-in. Guest listings
+        and requests remain separate on this device. Use sample details. Clear
+        site data to erase it. Theme storage is optional and can be changed
+        through Cookie settings below.
       </p>
       <h2>External services</h2>
       <p>

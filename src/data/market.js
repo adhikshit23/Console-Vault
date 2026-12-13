@@ -106,31 +106,6 @@ export const references = [
   },
 ];
 
-export const samples = [
-  {
-    id: "demo-1",
-    name: "PlayStation 5 Console",
-    category: "Consoles",
-    condition: "Good",
-    price: 32000,
-    image: "/products/976.webp",
-    description: "Pre-owned console in good working condition.",
-    status: "Demo Listing",
-    demo: true,
-  },
-  {
-    id: "demo-2",
-    name: "Gaming Controller",
-    category: "Accessories",
-    condition: "Like New",
-    price: 2500,
-    image: "/products/1086.webp",
-    description: "Controller in excellent condition.",
-    status: "Demo Listing",
-    demo: true,
-  },
-];
-
 const categoryBasePrices = {
   Games: 2500,
   Consoles: 30000,

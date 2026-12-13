@@ -4,13 +4,9 @@ import { DetailView, Facts } from "../components/DetailView";
 import MarketData from "../components/MarketData";
 import { request } from "../utils/api";
 import NotFound from "./NotFound";
-import { Gamepad2 } from "lucide-react";
-import {
-  getSuggestedPrice,
-  categories,
-  references,
-  samples,
-} from "../data/market";
+import { ListingGallery, PhotoEditor } from "../components/ListingPhotos";
+import { photosOf, validGuestPhotos } from "../utils/listingPhotos";
+import { getSuggestedPrice, categories, references } from "../data/market";
 import { rupees } from "../utils/product";
 import { records, write } from "../utils/storage";
 import { useUI } from "../context/UIContext";
@@ -23,7 +19,7 @@ const initial = {
   name: "",
   category: "Games",
   condition: "Good",
-  image: "",
+  images: [],
   description: "",
   price: "",
 };
@@ -31,7 +27,7 @@ function valid(row) {
   if (!["Active", "Sold"].includes(row.status)) return false;
   if (
     !Object.keys(initial).every(
-      (k) => k === "price" || typeof row[k] === "string",
+      (k) => k === "images" || k === "price" || typeof row[k] === "string",
     )
   )
     return false;
@@ -44,36 +40,13 @@ function valid(row) {
     return false;
   if (!Number.isSafeInteger(row.price) || row.price < 1 || row.price > 10000000)
     return false;
-  try {
-    if (!row.image) return true;
-    const url = new URL(row.image);
-    return url.protocol === "https:" && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-}
-function Photo({ item }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <div className="photo">
-      {item.image && !failed ? (
-        <img
-          src={item.image}
-          alt={item.name}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <Gamepad2 size={64} />
-      )}
-    </div>
-  );
+  return !row.demo && !row.id.startsWith("demo-");
 }
 export default function Sell() {
   return <MarketData view={SellPage} />;
 }
 function SellPage({ accountId, market }) {
+  const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState(false);
   const { id } = useParams();
   const { hash } = useLocation();
@@ -83,7 +56,9 @@ function SellPage({ accountId, market }) {
       document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [hash, id]);
   const [items, setItems] = useState(
-    () => market?.sales ?? records(key, valid),
+    () =>
+      market?.sales ??
+      records(key, (row) => valid(row) && validGuestPhotos(row)),
   );
   const [form, setForm] = useState(initial),
     [check, showCheck] = useState(false),
@@ -98,8 +73,7 @@ function SellPage({ accountId, market }) {
         [i.name, i.brand].some((t) => t.toLowerCase().includes(term)),
       )
     : [];
-  const inventory = [...items, ...samples];
-  const results = inventory.filter(
+  const results = items.filter(
     (i) =>
       (i.category === category || category === "All categories") &&
       (i.name + " " + i.category)
@@ -122,13 +96,12 @@ function SellPage({ accountId, market }) {
         : item;
       const next = items.filter((row) => row.id !== item.id);
       if (action !== "deleted") next.unshift(saved);
-      setItems(next);
       if (!accountId && !write(key, next))
-        showMessage(
-          "Storage unavailable. This change lasts until you leave.",
-          "error",
+        throw Error(
+          "Could not save this listing in the browser. Try fewer photos or sign in.",
         );
-      else showMessage("Marketplace updated");
+      setItems(next);
+      showMessage("Marketplace updated");
       return true;
     } catch (error) {
       setError(error.message);
@@ -139,7 +112,7 @@ function SellPage({ accountId, market }) {
     }
   }
   function edit(item = initial) {
-    setForm(item);
+    setForm({ ...item, images: photosOf(item) });
     showCheck(false);
     setError("");
   }
@@ -156,6 +129,7 @@ function SellPage({ accountId, market }) {
   }
   async function submit(e) {
     e.preventDefault();
+    if (busy) return;
     const row = {
       ...form,
       id: form.id || crypto.randomUUID(),
@@ -165,9 +139,9 @@ function SellPage({ accountId, market }) {
       status: "Active",
     };
     if (!valid(row))
-      return setError(
-        "Include a name, a description and a valid price. Image links must use HTTPS without credentials.",
-      );
+      return setError("Include a name, a description and a valid price.");
+    delete row.image;
+    row.updated = Date.now();
     if (!(await save(form.id ? "updated" : "created", row))) return;
     edit();
     search("");
@@ -175,7 +149,7 @@ function SellPage({ accountId, market }) {
     document.getElementById("market").scrollIntoView();
   }
   if (id) {
-    const item = inventory.find((row) => row.id === id);
+    const item = items.find((row) => row.id === id);
     if (!item) return <NotFound />;
     return (
       <DetailView
@@ -183,7 +157,9 @@ function SellPage({ accountId, market }) {
         label="Marketplace"
         returnTo="/sell#market"
         title={item.name}
-        visual={<Photo item={item} key={item.image} />}
+        visual={
+          <ListingGallery item={item} key={item.id + (item.updated ?? "")} />
+        }
       >
         <span className="eyebrow detailCategory">{item.status}</span>
         <h1>{item.name}</h1>
@@ -199,7 +175,7 @@ function SellPage({ accountId, market }) {
           <strong className="detailPrice">{rupees(item.price)}</strong>
           <small>Asking price</small>
         </div>
-        {!item.demo && item.status !== "Sold" ? (
+        {item.status !== "Sold" ? (
           <button
             className="primary"
             onClick={() => {
@@ -215,11 +191,9 @@ function SellPage({ accountId, market }) {
           </Link>
         )}
         <small>
-          {item.demo
-            ? "Example resale listing. Sales are simulated."
-            : accountId
-              ? "Saved in your account."
-              : "This guest listing is saved only in this browser."}
+          {accountId
+            ? "Saved in your account."
+            : "This guest listing is saved only in this browser."}
         </small>
       </DetailView>
     );
@@ -272,13 +246,16 @@ function SellPage({ accountId, market }) {
             max="10000000"
             {...control("price")}
           />
-          <Field
-            label="Image URL (optional)"
-            type="url"
-            maxLength={1500}
-            required={false}
-            placeholder="https://"
-            {...control("image")}
+          <PhotoEditor
+            key={form.id || "new"}
+            images={form.images}
+            onChange={(images) => {
+              setForm((old) => ({ ...old, images }));
+              setError("");
+            }}
+            busy={busy}
+            setBusy={setBusy}
+            disabled={pending}
           />
           <Field
             label="Description"
@@ -287,11 +264,15 @@ function SellPage({ accountId, market }) {
             {...control("description")}
           />
           {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={pending}>
+          <button className="primary" disabled={pending || busy}>
             {pending ? "Saving…" : form.id ? "Save changes" : "Publish listing"}
           </button>
           {form.id && (
-            <button type="button" onClick={() => edit()}>
+            <button
+              type="button"
+              disabled={busy || pending}
+              onClick={() => edit()}
+            >
               Cancel
             </button>
           )}
@@ -299,8 +280,7 @@ function SellPage({ accountId, market }) {
         <aside className="glass panel stack">
           <h2>Price guide</h2>
           <p>
-            Sample prices for this demo. Check a product or brand to compare new
-            prices.
+            Search for a product or brand to compare estimated retail prices.
           </p>
           <button
             onClick={() =>
@@ -358,11 +338,20 @@ function SellPage({ accountId, market }) {
             ))}
           </select>
         </div>
-        {!results.length && <p role="status">No matching listings.</p>}
+        {!results.length && (
+          <p role="status">
+            {items.length
+              ? "No matching listings."
+              : "No listings yet. Publish a product to see it here."}
+          </p>
+        )}
         <div className="tiles">
           {results.map((item) => (
             <article className="glass panel stack listingCard" key={item.id}>
-              <Photo item={item} key={item.image} />
+              <ListingGallery
+                item={item}
+                key={item.id + (item.updated ?? "")}
+              />
               <small>
                 {item.category} · {item.condition} · {item.status}
               </small>
@@ -376,33 +365,32 @@ function SellPage({ accountId, market }) {
               </h3>
               <strong>{rupees(item.price)}</strong>
               <p>{item.description}</p>
-              {!item.demo && (
-                <div className="row push">
-                  {item.status !== "Sold" && (
-                    <>
-                      <button
-                        onClick={() => {
-                          edit(item);
-                          document.getElementById("listing").scrollIntoView();
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (form.id === item.id) edit();
-                          save("sold", { ...item, status: "Sold" });
-                        }}
-                      >
-                        Mark sold
-                      </button>
-                    </>
-                  )}
-                  <button className="danger" onClick={() => ask(item)}>
-                    Delete
-                  </button>
-                </div>
-              )}
+              <div className="row push">
+                {item.status !== "Sold" && (
+                  <>
+                    <button
+                      disabled={busy || pending}
+                      onClick={() => {
+                        edit(item);
+                        document.getElementById("listing").scrollIntoView();
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (form.id === item.id) edit();
+                        save("sold", { ...item, status: "Sold" });
+                      }}
+                    >
+                      Mark sold
+                    </button>
+                  </>
+                )}
+                <button className="danger" onClick={() => ask(item)}>
+                  Delete
+                </button>
+              </div>
             </article>
           ))}
         </div>
