@@ -529,12 +529,6 @@ textarea {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
   gap: 7px 12px;
 }
-.profileFields small {
-  grid-column: 1 / -1;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.45;
-}
 .field {
   position: relative;
   min-width: 0;

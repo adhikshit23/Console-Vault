@@ -75,6 +75,12 @@ test("Google signup, cancellation, returning sign-in and cart handoff", async ({
       "#authSection form + .emailDivider + .googleAccess",
     );
     await expect(googleButton).toHaveText("Sign in with Google");
+    await expect(
+      page.getByLabel("Email address", { exact: true }),
+    ).toHaveAttribute("placeholder", "Enter Email Address");
+    await expect(page.locator(".profileFields")).not.toContainText(
+      "at least 13",
+    );
     await expect(googleButton).toBeDisabled();
     await expect(page.locator(".googleNotice")).toContainText("use email");
     await expect(
@@ -90,6 +96,7 @@ test("Google signup, cancellation, returning sign-in and cart handoff", async ({
     await page.goto(origin + "/signup");
     await expect(page.getByRole("alert")).toContainText("offline");
     await expect(googleButton).toHaveText("Sign up with Google");
+    await expect(page.getByPlaceholder("Enter Email Address")).toBeVisible();
     await expect(googleButton).toBeDisabled();
     const verify = page.getByRole("button", { name: "Send verification link" });
     await expect(verify).toBeDisabled();
@@ -113,7 +120,7 @@ test("Google signup, cancellation, returning sign-in and cart handoff", async ({
     );
     await expect(page.locator("h1")).toHaveText("Complete your profile");
     const dob = page.getByLabel("Date of birth");
-    await expect(page.getByText(/at least 13/)).toBeVisible();
+    await expect(page.getByText(/at least 13/)).toHaveCount(0);
     await dob.fill("2020-04-01");
     await click("Create account");
     expect(await dob.evaluate((input) => input.checkValidity())).toBe(false);

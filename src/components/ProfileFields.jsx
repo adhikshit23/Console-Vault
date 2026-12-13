@@ -34,11 +34,7 @@ export default function ProfileFields({ user }) {
         }}
         {...birthDateBounds()}
         defaultValue={user?.dob ?? ""}
-        aria-describedby="profileHint"
       />
-      <small id="profileHint">
-        {ageRequirement} Your date of birth stays private.
-      </small>
     </div>
   );
 }

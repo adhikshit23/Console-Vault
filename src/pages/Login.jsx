@@ -310,7 +310,7 @@ function AccessForm() {
                 name="email"
                 label="Email address"
                 type="email"
-                placeholder="you@example.com"
+                placeholder="Enter Email Address"
                 autoComplete="email"
                 maxLength={254}
               />
