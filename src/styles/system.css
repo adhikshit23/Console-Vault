@@ -526,7 +526,7 @@ textarea {
 }
 .profileFields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(82px, 26%, 110px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
   gap: 7px 12px;
 }
 .profileFields small {

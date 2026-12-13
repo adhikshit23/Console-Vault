@@ -13,3 +13,32 @@ export function passwordIssue(value) {
     ? ""
     : passwordHint;
 }
+
+// Keep calendar dates as ISO strings in the store's time zone. Preserve the
+// existing 1–125 year range, including birthdays near the leap-day boundary.
+export function birthDateBounds(now = new Date()) {
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Kolkata",
+  }).format(now);
+  const [year, month, day] = today.split("-").map(Number);
+  function anniversary(years, offset) {
+    const y = year - years;
+    const last = new Date(Date.UTC(y, month, 0)).getUTCDate();
+    return new Date(Date.UTC(y, month - 1, Math.min(day, last) + offset))
+      .toISOString()
+      .slice(0, 10);
+  }
+  return { min: anniversary(126, 1), max: anniversary(1, 0) };
+}
+
+export function validBirthDate(dob, now) {
+  if (typeof dob !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return false;
+  const date = new Date(dob);
+  if (
+    !Number.isFinite(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== dob
+  )
+    return false;
+  const { min, max } = birthDateBounds(now);
+  return dob >= min && dob <= max;
+}

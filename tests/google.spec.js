@@ -108,6 +108,10 @@ test("Google signup, cancellation, returning sign-in and cart handoff", async ({
     await page.getByRole("link", { name: "Sign up", exact: true }).click();
     await click("Sign up with Google");
     await page.getByRole("link", { name: "Return from Google" }).click();
+    await expect(page).toHaveURL(origin + "/settings");
+    await expect(page.locator("h1")).toHaveText("Complete your profile");
+    await page.getByLabel("Date of birth").fill("2000-02-29");
+    await click("Save and continue");
     await expect(page).toHaveURL(origin + "/checkout");
     await expect(page.locator("h1")).toHaveText("Checkout");
     await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
@@ -145,9 +149,13 @@ test("Google signup, cancellation, returning sign-in and cart handoff", async ({
     await expect(page.locator("h1")).toHaveText("My activity");
     await expect(page.locator(".activity h2")).toHaveText("No activity yet");
     expect(requests).toEqual(["token", "profile", "token", "profile"]);
-    const users = await db.all("SELECT id, google, password FROM users");
+    const users = await db.all("SELECT id, google, password, dob FROM users");
     expect(users).toHaveLength(1);
-    expect(users[0]).toMatchObject({ google: "example-id", password: null });
+    expect(users[0]).toMatchObject({
+      google: "example-id",
+      password: null,
+      dob: "2000-02-29",
+    });
     expect((await db.one("SELECT user_id FROM cart_items")).user_id).toBe(
       users[0].id,
     );

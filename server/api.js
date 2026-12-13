@@ -13,7 +13,11 @@ import {
   hash,
   requireThat,
 } from "./security.js";
-import { validEmail, passwordIssue } from "../src/utils/validators.js";
+import {
+  validEmail,
+  passwordIssue,
+  validBirthDate,
+} from "../src/utils/validators.js";
 import { checkout, orders, readCart, saveCart } from "./cart.js";
 import { catalog } from "./inventory.js";
 import { market, book, changeListing, history } from "./marketplace.js";
@@ -30,15 +34,12 @@ function emailOf(value) {
 }
 function profileFields(data) {
   const name = clean(data.name, "display name", 80);
-  const age =
-    typeof data.age === "string" && /^\d{1,3}$/.test(data.age)
-      ? Number(data.age)
-      : data.age;
+  const { dob } = data;
   requireThat(
-    Number.isInteger(age) && age >= 1 && age <= 125,
-    "Enter your age in whole years from 1 to 125.",
+    validBirthDate(dob),
+    "Enter a valid date of birth for someone aged 1 to 125.",
   );
-  return { name, age };
+  return { name, dob };
 }
 async function body(req) {
   requireThat(
@@ -86,7 +87,7 @@ const profile = (user) => ({
   id: user.id,
   email: user.email,
   name: user.name,
-  age: user.age ?? null,
+  dob: user.dob ?? null,
   hasPassword: Boolean(user.password),
 });
 export function createApi({
@@ -292,11 +293,11 @@ export function createApi({
           const result = await db.transaction(async (tx) => {
             const fresh = await byEmail(email, tx);
             requireThat(fresh?.password === user.password, loginError, 403);
-            if (details.name !== fresh.name || details.age !== fresh.age) {
+            if (details.name !== fresh.name || details.dob !== fresh.dob) {
               await tx.run(
-                "UPDATE users SET name=?, age=? WHERE id=?",
+                "UPDATE users SET name=?, dob=? WHERE id=?",
                 details.name,
-                details.age,
+                details.dob,
                 fresh.id,
               );
             }
@@ -309,21 +310,21 @@ export function createApi({
           return json(setSession(result));
         }
         const purpose = route === "signup" ? "verify" : "reset";
-        const { name, age } =
+        const { name, dob } =
           purpose === "verify"
             ? profileFields(data)
-            : { name: user?.name, age: null };
+            : { name: user?.name, dob: null };
         if (purpose === "verify") requireThat(!user, existing, 409);
         if (name) {
           const raw = token(),
             id = digest(raw);
           await db.run(
-            "INSERT INTO links (id,email,purpose,name,age,expires) VALUES(?,?,?,?,?,?)",
+            "INSERT INTO links (id,email,purpose,name,dob,expires) VALUES(?,?,?,?,?,?)",
             id,
             email,
             purpose,
             name,
-            age,
+            dob,
             Date.now() + 1800000,
           );
           try {
@@ -368,11 +369,11 @@ export function createApi({
           if (route === "verify") {
             requireThat(!user, existing, 409);
             await tx.run(
-              "INSERT INTO users(id,email,name,age,password) VALUES(?,?,?,?,?)",
+              "INSERT INTO users(id,email,name,dob,password) VALUES(?,?,?,?,?)",
               randomUUID(),
               link.email,
               link.name,
-              link.age,
+              link.dob,
               password,
             );
             await tx.run("DELETE FROM links WHERE email=?", link.email);
@@ -405,14 +406,14 @@ export function createApi({
         return json(await db.transaction((tx) => handler(tx, user, data)));
       }
       if (route === "profile") {
-        const { name, age } = profileFields(data);
+        const { name, dob } = profileFields(data);
         await db.run(
-          "UPDATE users SET name=?, age=? WHERE id=?",
+          "UPDATE users SET name=?, dob=? WHERE id=?",
           name,
-          age,
+          dob,
           user,
         );
-        return json({ user: profile({ ...current, name, age }) });
+        return json({ user: profile({ ...current, name, dob }) });
       }
       if (route === "password" || route === "delete") {
         await throttle("sensitive:" + user, 8);

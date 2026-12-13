@@ -43,3 +43,23 @@ test("built-in listings have discoverable URLs and personal listings stay out of
   }
   assert.ok(!meta("/product/missing").found);
 });
+
+test("DOB limits use the Indian calendar day and accept real leap days", async () => {
+  const { birthDateBounds, validBirthDate } =
+    await import("../src/utils/validators.js");
+  const now = new Date("2024-02-28T19:00:00Z");
+  assert.deepEqual(birthDateBounds(now), {
+    min: "1898-03-01",
+    max: "2023-02-28",
+  });
+  for (const dob of ["1898-03-01", "2000-02-29", "2023-02-28"])
+    assert.ok(validBirthDate(dob, now));
+  for (const dob of [
+    "1898-02-28",
+    "1900-02-29",
+    "2023-03-01",
+    "2023-02-29",
+    "2000-2-9",
+  ])
+    assert.equal(validBirthDate(dob, now), false);
+});

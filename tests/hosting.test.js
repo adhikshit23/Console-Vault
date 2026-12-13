@@ -111,7 +111,7 @@ test("hosted function serves sessions, JSON posts, verified cookies and the exis
   const signup = await get("/api/store?__route=signup", {
     email,
     name: "Demo",
-    age: "20",
+    dob: "2000-02-29",
   });
   assert.equal(signup.status, 200);
   const reset = new URL(delivery[0].url);
@@ -131,7 +131,7 @@ test("hosted function serves sessions, JSON posts, verified cookies and the exis
     email,
     password,
     name: "Demo User",
-    age: "21",
+    dob: "2005-04-03",
   });
   assert.equal(login.status, 200);
   const history = await get(

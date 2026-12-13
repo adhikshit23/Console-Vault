@@ -81,16 +81,16 @@ const content = {
     <>
       <h2>Accounts and orders</h2>
       <p>
-        The store keeps your display name, age, email, password hash or Google
-        account identifier, sessions and demo orders on its server. Your age
-        stays private. Email sign-in updates your display name and age. When you
-        sign in, it also stores your cart and saved items, cart changes, sale
-        and rental listings, listing changes and rental requests. Removing a
-        listing keeps its history. Account deletion removes all of these account
-        records. Stock changes remain without a link to your order. Checkout
-        addresses and sample rental phone numbers stay on your device. Messages
-        submitted through Contact remain in the support inbox with your name and
-        email.
+        The store keeps your display name, date of birth, email, password hash
+        or Google account identifier, sessions and demo orders on its server.
+        Your date of birth stays private. Email sign-in updates your display
+        name and date of birth. When you sign in, it also stores your cart and
+        saved items, cart changes, sale and rental listings, listing changes and
+        rental requests. Removing a listing keeps its history. Account deletion
+        removes all of these account records. Stock changes remain without a
+        link to your order. Checkout addresses and sample rental phone numbers
+        stay on your device. Messages submitted through Contact remain in the
+        support inbox with your name and email.
       </p>
       <h2>Cookies and storage</h2>
       <p>

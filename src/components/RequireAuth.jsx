@@ -17,6 +17,16 @@ export default function RequireAuth({ children }) {
       </div>
     );
   if (ended && hadSession.current) return <Navigate to="/" replace />;
+  // Google supplies a verified identity, but no birth date. Also finish
+  // profiles created before the date-of-birth migration.
+  if (user && !user.dob && location.pathname !== "/settings")
+    return (
+      <Navigate
+        to="/settings"
+        state={{ completeProfile: location.pathname + location.search }}
+        replace
+      />
+    );
   return user ? (
     <div key={user.id}>{children}</div>
   ) : (

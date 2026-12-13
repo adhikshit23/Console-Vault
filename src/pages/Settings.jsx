@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import Field from "../components/Field";
+import { accountDestination } from "../utils/accountDestination";
 import ProfileFields from "../components/ProfileFields";
 import Dialog from "../components/Dialog";
 import { useAuth } from "../context/AuthContext";
 import { useUI } from "../context/UIContext";
 import { PasswordFields, checkPasswords } from "./Login";
 export default function Settings() {
+  const { state } = useLocation();
   const { user, act } = useAuth(),
     { showMessage } = useUI(),
     navigate = useNavigate();
@@ -22,6 +24,8 @@ export default function Settings() {
     try {
       if (route === "password") checkPasswords(values);
       await act(route, values);
+      if (route === "profile" && state?.completeProfile)
+        navigate(accountDestination(state.completeProfile), { replace: true });
       if (route === "delete") navigate("/", { replace: true });
       if (route === "password") form.reset();
       showMessage(
@@ -48,13 +52,16 @@ export default function Settings() {
   );
   return (
     <section className="narrow stack">
-      <h1>Profile and security</h1>
+      <h1>{user.dob ? "Profile and security" : "Complete your profile"}</h1>
+      {!user.dob && (
+        <p>Confirm your display name and add your date of birth to continue.</p>
+      )}
       <form className="panel glass stack" onSubmit={submit("profile")}>
         <ProfileFields user={user} />
         <p>{user.email} · Verified email</p>
         {error.profile && <p role="alert">{error.profile}</p>}
         <button className="primary" disabled={pending}>
-          Save profile
+          {user.dob ? "Save profile" : "Save and continue"}
         </button>
       </form>
       {user.hasPassword ? (
