@@ -98,7 +98,9 @@ On a new Windows machine install MySQL Server 8 with its command-line client and
 
 For a new database on a hosting provider, [ConsoleVault-setup.sql](ConsoleVault-setup.sql) combines the schema and the public starter catalog in one Workbench script. See [Vercel deployment](VERCEL.md) for the connection settings. Regenerate the file with `npm run db:workbench` after changing the schema or catalog.
 
-For an existing installation, check for a dob column in users and links. If both are missing, run [the date of birth migration](../server/migrations/002-profile-dob.sql) once before deploying. Old ages cannot determine birth dates. The new app ignores legacy age columns and asks for the date on sign-in. Run `npm run db:seed` once after the tables and application credentials are in place. The managed Windows command `npm run db:local` includes both steps.
+For existing installations, run [the Google signup migration](../server/migrations/003-google-signups.sql) before deploying the 13+ signup rule. It adds a table for short-lived Google registrations.
+
+Check for a dob column in users and links. If both are missing, run [the date of birth migration](../server/migrations/002-profile-dob.sql) once before deploying. Old ages cannot determine birth dates. The new app ignores legacy age columns and asks for the date on sign-in. Run `npm run db:seed` once after the tables and application credentials are in place. The managed Windows command `npm run db:local` includes both steps.
 
 For another development or hosted instance, create an empty schema and apply [server/schema.sql](../server/schema.sql) as its administrator. Use a dedicated application login with SELECT, INSERT, UPDATE and DELETE privileges on that schema. Supply MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD and MYSQL_SSL_CA via the environment or .env. Set MYSQL_SSL_CA to the path of the issuing CA certificate and use a matching DNS name for a remote service. Leave CV_LOCAL_MYSQL unset. Never use a VITE_ prefix for these values.
 

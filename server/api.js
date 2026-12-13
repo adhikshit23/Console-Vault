@@ -17,6 +17,7 @@ import {
   validEmail,
   passwordIssue,
   validBirthDate,
+  ageRequirement,
 } from "../src/utils/validators.js";
 import { checkout, orders, readCart, saveCart } from "./cart.js";
 import { catalog } from "./inventory.js";
@@ -37,7 +38,7 @@ function profileFields(data) {
   const { dob } = data;
   requireThat(
     validBirthDate(dob),
-    "Enter a valid date of birth for someone aged 1 to 125.",
+    "Enter a valid date of birth. " + ageRequirement,
   );
   return { name, dob };
 }
@@ -165,6 +166,8 @@ export function createApi({
       if (req.method === "GET" && (route === "google" || callback))
         oauth = googleFlow(req, url, secure);
       const session = digest(readCookie(req, "cv_session", secure));
+      const signupToken = readCookie(req, "cv_signup", secure);
+      const signupId = signupToken && digest(signupToken);
       const forwarded = req.headers["x-real-ip"];
       const ip =
         secure && trustProxy && isIP(forwarded)
@@ -192,7 +195,7 @@ export function createApi({
       const clearSession = () => json(setSession({ user: null, expires: 0 }));
       if (Date.now() >= nextCleanup) {
         nextCleanup = Date.now() + 60000;
-        for (const table of ["limits", "links", "sessions"])
+        for (const table of ["limits", "links", "sessions", "google_signups"])
           await db.run(
             "DELETE FROM " + table + " WHERE expires<=?",
             Date.now(),
@@ -201,13 +204,23 @@ export function createApi({
       if (req.method === "GET") {
         if (route === "catalog") return json(await catalog(db));
         const current = await findSession(session);
-        if (route === "session")
+        if (route === "session") {
+          const pending =
+            !current && signupId
+              ? await db.one(
+                  "SELECT name, email FROM google_signups WHERE id=? AND expires>?",
+                  signupId,
+                  Date.now(),
+                )
+              : null;
           return json({
+            googleSignup: pending || null,
             user: current ? profile(current) : null,
             expires: current?.expires || 0,
             google: enabled(),
             devMail: !secure && !process.env.SMTP_HOST,
           });
+        }
         if (oauth) {
           if (!enabled())
             return res
@@ -219,27 +232,39 @@ export function createApi({
           if (!account) return;
           oauthFailure = "offline";
           const login = await db.transaction(async (tx) => {
-            let user = await tx.one(
+            const user = await tx.one(
               "SELECT * FROM users WHERE google=? FOR UPDATE",
               account.sub,
             );
-            if (!user) {
-              if (await byEmail(account.email, tx)) return null;
-              await tx.run(
-                "INSERT INTO users(id,email,name,google) VALUES(?,?,?,?)",
-                randomUUID(),
-                account.email,
-                account.name,
-                account.sub,
-              );
-              user = await byEmail(account.email, tx);
-            }
-            return issue(tx, user);
+            if (user) return issue(tx, user);
+            if (await byEmail(account.email, tx)) return null;
+            // Keep proof of Google identity separate from accounts and sessions.
+            const pending = token();
+            await tx.run(
+              "INSERT INTO google_signups(id,google,email,name,expires) VALUES(?,?,?,?,?)",
+              digest(pending),
+              account.sub,
+              account.email,
+              account.name,
+              Date.now() + 600000,
+            );
+            return { pending };
           });
           if (!login)
             return res
               .writeHead(303, { Location: oauth.failure("existing") })
               .end();
+          if (login.pending) {
+            res.appendHeader(
+              "Set-Cookie",
+              cookie("cv_signup", login.pending, 600, secure),
+            );
+            const query = new URLSearchParams({
+              google: "finish",
+              returnTo: oauth.destination,
+            });
+            return res.writeHead(303, { Location: "/signup?" + query }).end();
+          }
           setSession(login);
           return res.writeHead(303, { Location: oauth.destination }).end();
         }
@@ -263,6 +288,33 @@ export function createApi({
       requireThat(req.method === "POST", "Method unavailable.", 405);
       requireThat(req.headers.origin === base, "Request origin rejected.", 403);
       const data = await body(req);
+      if (route === "googlesignup") {
+        const { name, dob } = profileFields(data);
+        const expired = "Google sign-up expired. Continue with Google again.";
+        requireThat(enabled() && signupId, expired);
+        const result = await db.transaction(async (tx) => {
+          const pending = await tx.one(
+            "SELECT email,google FROM google_signups WHERE id=? AND expires>? FOR UPDATE",
+            signupId,
+            Date.now(),
+          );
+          requireThat(pending && pending.email === data.email, expired);
+          await tx.run("DELETE FROM google_signups WHERE id=?", signupId);
+          requireThat(!(await byEmail(pending.email, tx)), existing, 409);
+          await tx.run(
+            "INSERT INTO users(id,email,name,google,dob) VALUES(?,?,?,?,?)",
+            randomUUID(),
+            pending.email,
+            name,
+            pending.google,
+            dob,
+          );
+          return issue(tx, await byEmail(pending.email, tx));
+        });
+        const response = setSession(result);
+        res.appendHeader("Set-Cookie", cookie("cv_signup", "", 0, secure));
+        return json(response);
+      }
       if (route === "contact") {
         await throttle("contact:" + ip, 8);
         const id = randomUUID();
@@ -352,6 +404,7 @@ export function createApi({
           Date.now(),
         );
         requireThat(link, invalidLink);
+        if (route === "verify") profileFields(link);
         const problem = passwordIssue(data.password);
         requireThat(!problem, problem);
         const password = await hash(data.password);

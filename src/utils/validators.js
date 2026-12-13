@@ -14,8 +14,10 @@ export function passwordIssue(value) {
     : passwordHint;
 }
 
-// Keep calendar dates as ISO strings in the store's time zone. Preserve the
-// existing 1–125 year range, including birthdays near the leap-day boundary.
+export const minimumAge = 13;
+export const ageRequirement = `You must be at least ${minimumAge} years old to create an account.`;
+
+// Use the store's calendar day, including birthdays near the leap-day boundary.
 export function birthDateBounds(now = new Date()) {
   const today = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Kolkata",
@@ -28,7 +30,7 @@ export function birthDateBounds(now = new Date()) {
       .toISOString()
       .slice(0, 10);
   }
-  return { min: anniversary(126, 1), max: anniversary(1, 0) };
+  return { min: anniversary(126, 1), max: anniversary(minimumAge, 0) };
 }
 
 export function validBirthDate(dob, now) {

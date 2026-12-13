@@ -161,6 +161,7 @@ function AccessForm() {
     expired,
     devMail,
     google,
+    googleSignup,
     error: connection,
     refresh,
   } = useAuth();
@@ -174,6 +175,8 @@ function AccessForm() {
     routeState?.from ?? params.get("returnTo"),
   );
   const state = { from: destination };
+  const completingGoogle =
+    mode === "signup" && params.get("google") === "finish";
   const finish = ["verify", "reset"].includes(mode);
   if (user && !finish && mode !== "forgot")
     return <Navigate to={destination} replace />;
@@ -195,6 +198,12 @@ function AccessForm() {
       if (finish) {
         checkPasswords(values);
         values.token = hash.slice(1);
+      }
+      if (completingGoogle) {
+        await act("googlesignup", { ...values, email: googleSignup.email });
+        showMessage("Welcome to ConsoleVault!");
+        navigate(destination, { replace: true });
+        return;
       }
       await act(mode, values);
       if (mode === "signup" || mode === "forgot") setSent(true);
@@ -233,7 +242,13 @@ function AccessForm() {
           <KeyRound /> ConsoleVault account
         </span>
       )}
-      <h1 id="authTitle">{sent ? "Check your email" : titles[mode]}</h1>
+      <h1 id="authTitle">
+        {sent
+          ? "Check your email"
+          : completingGoogle
+            ? "Complete your profile"
+            : titles[mode]}
+      </h1>
       {connection && (
         <div className="accessConnection" role="alert">
           <span>{connection}</span>
@@ -245,7 +260,29 @@ function AccessForm() {
       {expired && mode === "login" && (
         <p role="status">Your session expired. Sign in again to continue.</p>
       )}
-      {sent ? (
+      {completingGoogle ? (
+        loading ? (
+          <p role="status">Checking Google sign-up...</p>
+        ) : googleSignup ? (
+          <form onSubmit={submit} className="stack" aria-busy={pending}>
+            <p>Continue with {googleSignup.email}</p>
+            <ProfileFields user={googleSignup} />
+            {error && <p role="alert">{error}</p>}
+            <button className="primary" disabled={pending || !!connection}>
+              {pending ? "Please wait..." : "Create account"}
+            </button>
+          </form>
+        ) : (
+          !connection && (
+            <p role="alert">
+              Google sign-up expired.{" "}
+              <Link to="/signup" state={state}>
+                Try again
+              </Link>
+            </p>
+          )
+        )
+      ) : sent ? (
         <>
           <p role="status">
             {mode === "signup"

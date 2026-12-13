@@ -622,3 +622,27 @@ test("MySQL sale and rental histories preserve events and private, server-priced
   ])
     assert.equal((await db.one("SELECT COUNT(*) AS n FROM " + table)).n, 0);
 });
+
+test("signup checks the 13+ cutoff before sending mail and again at verification", async (t) => {
+  const { api, db, link, outbox } = await setup(t);
+  const { max } = (
+    await import("../src/utils/validators.js")
+  ).birthDateBounds();
+  const tooYoung = new Date(Date.parse(max) + 86400000)
+    .toISOString()
+    .slice(0, 10);
+  const data = { email, name: "Test", dob: tooYoung };
+  const denied = await api("signup", data, "", 400);
+  assert.match(denied.error, /at least 13/);
+  assert.equal(outbox.length, 0);
+  await api("signup", { ...data, dob: max });
+  await db.run("UPDATE links SET dob=?", tooYoung);
+  await api("verify", { token: link(), password }, "", 400);
+  assert.equal((await db.one("SELECT COUNT(*) AS n FROM users")).n, 0);
+  await db.run("UPDATE links SET dob=?", max);
+  const { cookie, user } = await api("verify", { token: link(), password });
+  assert.equal(user.dob, max);
+  await api("profile", data, cookie, 400);
+  await api("login", { ...data, password }, "", 400);
+  assert.equal((await api("session", null, cookie)).user.dob, max);
+});

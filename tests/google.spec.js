@@ -108,10 +108,19 @@ test("Google signup, cancellation, returning sign-in and cart handoff", async ({
     await page.getByRole("link", { name: "Sign up", exact: true }).click();
     await click("Sign up with Google");
     await page.getByRole("link", { name: "Return from Google" }).click();
-    await expect(page).toHaveURL(origin + "/settings");
+    await expect(page).toHaveURL(
+      origin + "/signup?google=finish&returnTo=%2Fcheckout",
+    );
     await expect(page.locator("h1")).toHaveText("Complete your profile");
-    await page.getByLabel("Date of birth").fill("2000-02-29");
-    await click("Save and continue");
+    const dob = page.getByLabel("Date of birth");
+    await expect(page.getByText(/at least 13/)).toBeVisible();
+    await dob.fill("2020-04-01");
+    await click("Create account");
+    expect(await dob.evaluate((input) => input.checkValidity())).toBe(false);
+    expect(await db.all("SELECT id FROM users")).toHaveLength(0);
+    expect(await db.all("SELECT id FROM sessions")).toHaveLength(0);
+    await dob.fill("2000-02-29");
+    await click("Create account");
     await expect(page).toHaveURL(origin + "/checkout");
     await expect(page.locator("h1")).toHaveText("Checkout");
     await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(

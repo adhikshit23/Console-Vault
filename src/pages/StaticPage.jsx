@@ -123,9 +123,10 @@ const content = {
       </p>
       <h2>Accounts and submissions</h2>
       <p>
-        Use an email you control. Keep sign-in links private. Enter sample
-        information for orders and listings and use only content you have
-        permission to share. Leave real payment details out of every form.
+        You must be at least 13 years old to create an account. Use an email you
+        control. Keep sign-in links private. Enter sample information for orders
+        and listings and use only content you have permission to share. Leave
+        real payment details out of every form.
       </p>
       <h2>Help</h2>
       <p>

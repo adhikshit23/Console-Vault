@@ -50,16 +50,36 @@ test("DOB limits use the Indian calendar day and accept real leap days", async (
   const now = new Date("2024-02-28T19:00:00Z");
   assert.deepEqual(birthDateBounds(now), {
     min: "1898-03-01",
-    max: "2023-02-28",
+    max: "2011-02-28",
   });
-  for (const dob of ["1898-03-01", "2000-02-29", "2023-02-28"])
+  for (const dob of ["1898-03-01", "2000-02-29", "2011-02-28"])
     assert.ok(validBirthDate(dob, now));
   for (const dob of [
     "1898-02-28",
     "1900-02-29",
-    "2023-03-01",
+    "2011-03-01",
     "2023-02-29",
     "2000-2-9",
   ])
     assert.equal(validBirthDate(dob, now), false);
+});
+
+test("13th birthday begins at midnight in India", async () => {
+  const { validBirthDate } = await import("../src/utils/validators.js");
+  assert.equal(
+    validBirthDate("2013-12-13", new Date("2026-12-12T18:29:59Z")),
+    false,
+  );
+  assert.equal(
+    validBirthDate("2013-12-13", new Date("2026-12-12T18:30:00Z")),
+    true,
+  );
+  assert.equal(
+    validBirthDate("2012-02-29", new Date("2025-02-28T12:00:00Z")),
+    false,
+  );
+  assert.equal(
+    validBirthDate("2012-02-29", new Date("2025-03-01T00:00:00Z")),
+    true,
+  );
 });

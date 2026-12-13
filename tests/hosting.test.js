@@ -195,14 +195,34 @@ test("Vercel Google routes keep the callback, cookies and return destination acr
     cookie.split(";")[0],
   );
   assert.equal(result.status, 303);
-  assert.equal(result.headers.get("location"), "/checkout");
+  assert.equal(
+    result.headers.get("location"),
+    "/signup?google=finish&returnTo=%2Fcheckout",
+  );
   const cookies = result.headers.getSetCookie();
   assert.match(cookies[0], /^__Host-cv_oauth=;.*Max-Age=0/);
   assert.match(
     cookies[1],
+    /^__Host-cv_signup=.*HttpOnly; SameSite=Lax;.*Secure/,
+  );
+  const pending = cookies[1].split(";")[0];
+  const state = await (await get("/api/session", null, pending)).json();
+  assert.equal(state.user, null);
+  const details = { name: "Test user", email: "hosted@example.test" };
+  assert.deepEqual(state.googleSignup, details);
+  const finish = (dob) =>
+    get("/api/store?__route=googlesignup", { ...details, dob }, pending);
+  assert.equal((await finish("2020-01-01")).status, 400);
+  assert.equal((await db.all("SELECT id FROM users")).length, 0);
+  const created = await finish("2000-03-03");
+  assert.equal(created.status, 200);
+  assert.equal((await finish("2000-03-03")).status, 400);
+  const sessionCookie = created.headers.getSetCookie()[0];
+  assert.match(
+    sessionCookie,
     /^__Host-cv_session=.*HttpOnly; SameSite=Lax;.*Secure/,
   );
-  const session = await get("/api/session", null, cookies[1].split(";")[0]);
+  const session = await get("/api/session", null, sessionCookie.split(";")[0]);
   assert.equal((await session.json()).user.email, "hosted@example.test");
 });
 
