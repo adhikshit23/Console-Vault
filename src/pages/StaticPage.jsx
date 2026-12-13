@@ -107,9 +107,11 @@ const content = {
       <p>
         Our email provider delivers verification and password reset links. If
         you sign in with Google, we receive your name, email and Google account
-        identifier. Opening the optional map requests OpenStreetMap tiles and
-        moving its pin sends coordinates for address lookup. External listing
-        images contact the host you specify. We do not sell your data.
+        identifier. Opening the optional map requests OpenStreetMap tiles.
+        Selecting a pin or allowing current location sends the coordinates to
+        OpenStreetMap to find your address. ConsoleVault does not save your
+        coordinates. External listing images contact the host you specify. We do
+        not sell your data.
       </p>
       <Link to="/contact">Ask about your data</Link>
     </>

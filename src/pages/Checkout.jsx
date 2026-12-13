@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCatalog, usePricedCart } from "../context/CatalogContext";
 import { useUI } from "../context/UIContext";
@@ -23,6 +23,12 @@ export default function Checkout() {
   const [dialog, show] = useState(false),
     [error, setError] = useState(""),
     [pending, setPending] = useState(false);
+  const [fromMap, setFromMap] = useState(false);
+  const applyAddress = useCallback((value) => {
+    setAddress(value);
+    setFromMap(true);
+    toggle(false);
+  }, []);
   async function place() {
     if (pending || blocked) return;
     setPending(true);
@@ -105,7 +111,11 @@ export default function Checkout() {
             type="textarea"
             autoComplete="off"
             value={address}
-            onChange={(e) => setAddress(e.target.value)}
+            onChange={(e) => {
+              toggle(false);
+              setFromMap(false);
+              setAddress(e.target.value);
+            }}
             minLength={10}
             maxLength={500}
           />
@@ -113,18 +123,14 @@ export default function Checkout() {
             <MapPin />
             {map ? "Close map" : "Select on map"}
           </button>
-          <small>
-            OpenStreetMap provides the map. Select a point to look up its
-            address.
+          <small role="status">
+            {fromMap && !map
+              ? "Address filled. Check the details and add your house or flat number if needed."
+              : "OpenStreetMap uses your selected pin or current location to find the address."}
           </small>
           {map && (
             <Suspense fallback={<p>Loading map…</p>}>
-              <AddressMap
-                onAddressSelect={(value) => {
-                  setAddress(value);
-                  toggle(false);
-                }}
-              />
+              <AddressMap onAddressSelect={applyAddress} />
             </Suspense>
           )}
           <fieldset className="stack">

@@ -354,9 +354,7 @@ test("automated accessibility scan", async ({ page }) => {
   expect(issues).toEqual([]);
 });
 
-test("checkout map identifies the site, handles blocked tiles and fills the address", async ({
-  page,
-}) => {
+async function mockCheckoutMap(page) {
   // Reproduce the production referrer policy without using public map servers.
   await page.route(base + "/checkout", async (route) => {
     const response = await route.fetch();
@@ -386,24 +384,35 @@ test("checkout map identifies the site, handles blocked tiles and fills the addr
       },
     }),
   );
-  let blocked = true;
+  const map = { blocked: false, refs: [], lookups: [] };
   const headers = { "access-control-allow-origin": "*" };
-  const refs = [];
   await page.route("https://tile.openstreetmap.org/**", async (route) => {
-    refs.push(await route.request().headerValue("referer"));
+    map.refs.push(await route.request().headerValue("referer"));
     await route.fulfill({
-      status: blocked ? 403 : 200,
+      status: map.blocked ? 403 : 200,
       headers,
       path: "public/google-signin.png",
     });
   });
   await page.route("https://nominatim.openstreetmap.org/**", async (route) => {
-    refs.push(await route.request().headerValue("referer"));
+    map.refs.push(await route.request().headerValue("referer"));
+    const params = new URL(route.request().url()).searchParams;
+    map.lookups.push([params.get("lat"), params.get("lon")]);
     await route.fulfill({
       headers,
-      json: { display_name: "Selected address, Ambala" },
+      json: map.lookupError
+        ? { error: "No result" }
+        : { display_name: "Selected address, Ambala" },
     });
   });
+  return map;
+}
+
+test("checkout map identifies the site, handles blocked tiles and fills the address", async ({
+  page,
+}) => {
+  const map = await mockCheckoutMap(page);
+  map.blocked = true;
   const checkout = await page.goto(base + "/checkout");
   expect(checkout.status()).toBe(200);
   await expect(page).toHaveTitle("Checkout | ConsoleVault");
@@ -414,13 +423,67 @@ test("checkout map identifies the site, handles blocked tiles and fills the addr
   await expect(page.locator(".addressMap")).toHaveCount(0);
   await expect(address).toHaveValue("Manually entered address");
   await expect(button(page, "Review order")).toBeEnabled();
-  blocked = false;
+  map.blocked = false;
   await button(page, "Retry map").click();
   await expect(page.locator(".leaflet-tile-loaded").first()).toBeVisible();
   await page.locator(".addressMap").click({ position: { x: 95, y: 140 } });
   await button(page, "Use this address").click();
   await expect(address).toHaveValue("Selected address, Ambala");
-  expect([...new Set(refs)]).toEqual([base + "/"]);
+  expect([...new Set(map.refs)]).toEqual([base + "/"]);
+});
+
+test("checkout map uses location only on request and preserves manual edits", async ({
+  page,
+}) => {
+  const map = await mockCheckoutMap(page);
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.addInitScript(() => {
+    window.requests = [];
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: {
+        getCurrentPosition(success, error) {
+          window.requests.push({
+            allow: () =>
+              success({ coords: { latitude: 30.3752, longitude: 76.7821 } }),
+            deny: () => error({ code: 1 }),
+          });
+        },
+      },
+    });
+  });
+  await page.goto(base + "/checkout");
+  const address = page.getByRole("textbox", { name: "Address", exact: true });
+  const locate = button(page, "Use my current location");
+  await address.fill("My original address");
+  await button(page, "Select on map").click();
+  await expect(locate).toBeVisible();
+  expect(await page.evaluate(() => window.requests.length)).toBe(0);
+  await locate.click();
+  await expect(locate).toBeDisabled();
+  await page.evaluate(() => window.requests.at(-1).deny());
+  await expect(page.getByText(/Location access is off/)).toBeVisible();
+  await expect(address).toHaveValue("My original address");
+  await locate.click();
+  await address.fill("My corrected address");
+  await page.evaluate(() => window.requests.at(-1).allow());
+  await button(page, "Select on map").click();
+  map.lookupError = true;
+  await locate.click();
+  await page.evaluate(() => window.requests.at(-1).allow());
+  await expect(page.getByText(/Lookup unavailable/)).toBeVisible();
+  await expect(address).toHaveValue("My corrected address");
+  map.lookupError = false;
+  await locate.click();
+  await page.evaluate(() => window.requests.at(-1).allow());
+  await expect(address).toHaveValue("Selected address, Ambala");
+  await expect(button(page, "Select on map")).toBeVisible();
+  expect(map.lookups).toEqual([
+    ["30.3752", "76.7821"],
+    ["30.3752", "76.7821"],
+  ]);
+  await address.fill("Flat 3, Selected address, Ambala");
+  await expect(address).toHaveValue("Flat 3, Selected address, Ambala");
 });
 
 test("mobile consent, empty results, keyboard behavior and checkout return", async ({
