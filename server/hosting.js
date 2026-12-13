@@ -38,7 +38,16 @@ export function hostedDatabaseOptions(env = process.env) {
   const name = settings.MYSQL_DATABASE;
   if (!config.ssl?.verifyIdentity || !name || /[\\/\0]/.test(name))
     throw Error("A hosted MySQL database with verified TLS is required.");
-  return { ...config, database: name, connectionLimit: 3 };
+  // Each warm function owns a separate pool. Allow for a sleeping database
+  // to wake, then release idle sockets so it can suspend again.
+  return {
+    ...config,
+    database: name,
+    connectTimeout: 20000,
+    connectionLimit: 3,
+    maxIdle: 1,
+    idleTimeout: 15000,
+  };
 }
 
 function connect() {

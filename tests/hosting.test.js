@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import mysql from "mysql2/promise";
 import {
   createHostedHandler,
   hostedDatabaseOptions,
 } from "../server/hosting.js";
 import { testDatabase } from "./mysql.js";
-import { connectionOptions } from "../server/database.js";
+import { connectionOptions, database } from "../server/database.js";
 import { verifyInventory } from "../server/inventory.js";
 import { privatePages, pages, itemPages } from "../src/data/routes.js";
 
@@ -231,6 +232,19 @@ test("a missing hosted DB returns clear JSON, while discovery files remain avail
     await (await get("/api/store?__route=sitemap.xml")).text(),
     /<urlset/,
   );
+});
+
+test("hosted MySQL bounds each pool and releases idle connections", (t) => {
+  const createPool = t.mock.method(mysql, "createPool", () => ({}));
+  database(
+    hostedDatabaseOptions({ MYSQL_URL: "mysql://app:test@sql.example/cv" }),
+  );
+  const [options] = createPool.mock.calls[0].arguments;
+  assert.equal(options.connectionLimit, 3);
+  assert.equal(options.maxIdle, 1);
+  assert.equal(options.idleTimeout, 15000);
+  assert.equal(options.connectTimeout, 20000);
+  assert.equal(options.waitForConnections, true);
 });
 
 test("hosted MySQL URLs handle encoded credentials and always verify the server", () => {

@@ -58,7 +58,7 @@ export function database(
   const pool = mysql.createPool({
     ...config,
     waitForConnections: true,
-    connectionLimit: 8,
+    connectionLimit: config.connectionLimit ?? 8,
     queueLimit: 100,
   });
   return {
