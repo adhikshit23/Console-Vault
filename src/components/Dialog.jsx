@@ -6,7 +6,7 @@ export default function Dialog({ title, close, children, side = false }) {
   useLayoutEffect(() => {
     const el = ref.current;
     el.showModal();
-    el.querySelector('input[type="search"]')?.focus();
+    el.querySelector('input[type="search"]')?.focus({ preventScroll: true });
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {

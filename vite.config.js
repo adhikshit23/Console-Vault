@@ -17,10 +17,20 @@ export default defineConfig(({ mode }) => ({
           "MAIL_FROM",
           "GOOGLE_CLIENT_ID",
           "GOOGLE_CLIENT_SECRET",
+          "MYSQL_HOST",
+          "MYSQL_PORT",
+          "MYSQL_DATABASE",
+          "MYSQL_USER",
+          "MYSQL_PASSWORD",
+          "MYSQL_SSL_CA",
         ])
           if (env[key]) process.env[key] = env[key];
         const { createApi } = await import("./server/api.js");
-        const api = createApi({ origin: "" });
+        const { database } = await import("./server/database.js");
+        const db = database();
+        await db.one("SELECT id FROM users LIMIT 1");
+        server.httpServer?.once("close", () => db.close());
+        const api = createApi({ db, origin: "" });
         server.middlewares.use((req, res, next) => {
           if (req.url.startsWith("/api/")) return api(req, res);
           if (/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host)) {
@@ -36,6 +46,7 @@ export default defineConfig(({ mode }) => ({
     },
   ],
   server: {
+    watch: { ignored: ["**/.data/**"] },
     host: "127.0.0.1",
     cors: false,
     fs: {
@@ -45,6 +56,8 @@ export default defineConfig(({ mode }) => ({
         "*.{crt,pem}",
         "**/.git/**",
         "**/.data/**",
+        "**/client_secret*.json",
+        "**/google-client.json",
         "**/*.sqlite*",
       ],
     },

@@ -2,21 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { database } from "../server/database.js";
+import { testDatabase } from "./mysql.js";
 import { createApi } from "../server/api.js";
+import {
+  changeStock,
+  seedCatalog,
+  verifyInventory,
+} from "../server/inventory.js";
 import { restoreCart } from "../src/utils/product.js";
 
 async function setup(t) {
-  const db = database(":memory:"),
+  const db = await testDatabase(),
     outbox = [];
   const server = createServer(
     createApi({ db, send: (mail) => outbox.push(mail), origin: "" }),
   );
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(() => {
+  t.after(async () => {
     server.close();
-    db.close();
+    await db.close();
   });
   const origin = "http://127.0.0.1:" + server.address().port;
   async function api(route, data, cookie = "", status = 200, source = origin) {
@@ -26,9 +31,16 @@ async function setup(t) {
       body: data ? JSON.stringify(data) : undefined,
     });
     const result = await res.json();
-    assert.equal(res.status, status, route + " " + JSON.stringify(result));
+    if (Array.isArray(status)) {
+      assert.ok(
+        status.includes(res.status),
+        route + " " + JSON.stringify(result),
+      );
+    } else
+      assert.equal(res.status, status, route + " " + JSON.stringify(result));
     return {
       ...result,
+      httpStatus: res.status,
       cookie: res.headers.get("set-cookie")?.split(";")[0],
       flags: res.headers.get("set-cookie"),
     };
@@ -38,7 +50,7 @@ async function setup(t) {
     return api("verify", { token: link(), password });
   }
   const link = () => new URL(outbox.at(-1).url).hash.slice(1);
-  return { db, api, create, link, outbox };
+  return { db, api, create, link, outbox, origin };
 }
 const email = "test@example.test",
   password = "A long test password 42";
@@ -49,7 +61,7 @@ test("mail verification, cookie, profile, password rotation, logout, reset, expi
   const first = await api("verify", { token: link(), password });
   assert.match(first.flags, /HttpOnly; SameSite=Lax/);
   assert.match(
-    db.prepare("SELECT password FROM users").get().password,
+    (await db.one("SELECT password FROM users")).password,
     /^argon2id-v1/,
   );
   await api("verify", { token: link(), password }, "", 400);
@@ -74,12 +86,12 @@ test("mail verification, cookie, profile, password rotation, logout, reset, expi
   await api("reset", { token: link(), password }, "", 400);
   await api("orders", null, changed.cookie, 401);
   const third = await api("login", { email, password });
-  db.exec("UPDATE sessions SET expires=0");
+  await db.run("UPDATE sessions SET expires=0");
   await api("orders", null, third.cookie, 401);
   const fourth = await api("login", { email, password });
   await api("delete", { current: password }, fourth.cookie);
   await api("orders", null, fourth.cookie, 401);
-  assert.equal(db.prepare("SELECT count(*) AS n FROM users").get().n, 0);
+  assert.equal((await db.one("SELECT count(*) AS n FROM users")).n, 0);
 });
 test("server pricing, cross-user isolation and cascading deletion", async (t) => {
   const { api, create, db } = await setup(t);
@@ -100,16 +112,13 @@ test("server pricing, cross-user isolation and cascading deletion", async (t) =>
   );
   assert.deepEqual((await api("orders?id=" + id, null, b.cookie)).orders, []);
   await api("delete", { current: password }, a.cookie);
-  assert.equal(db.prepare("SELECT count(*) AS n FROM orders").get().n, 0);
+  assert.equal((await db.one("SELECT count(*) AS n FROM orders")).n, 0);
 });
 test("validation, message storage, link expiry, cross-site rejection and rate limits", async (t) => {
   const { db, api, link } = await setup(t);
   await api("contact", { name: " ", email, message: "hello" }, "", 400);
   await api("contact", { name: "Test", email, message: "hello" });
-  assert.equal(
-    db.prepare("SELECT message FROM messages").get().message,
-    "hello",
-  );
+  assert.equal((await db.one("SELECT message FROM messages")).message, "hello");
   await api(
     "signup",
     { name: "Test", email },
@@ -118,7 +127,7 @@ test("validation, message storage, link expiry, cross-site rejection and rate li
     "https://other.example",
   );
   await api("signup", { name: "Test", email });
-  db.exec("UPDATE links SET expires=0");
+  await db.run("UPDATE links SET expires=0");
   await api("verify", { token: link(), password }, "", 400);
   for (let i = 0; i < 8; i++) await api("login", { email, password }, "", 403);
   await api("login", { email, password }, "", 429);
@@ -211,4 +220,326 @@ test("Google redirect and PKCE callback with stubbed provider, no live network",
   });
   const user = await google(req, res, callback, true);
   assert.equal(user.email, email);
+});
+
+test("Google rejects unverified email and never takes over an existing password account", async (t) => {
+  const { db, create, origin } = await setup(t);
+  const local = await create(email);
+  const { accountDestination } =
+    await import("../src/utils/accountDestination.js");
+  for (const input of [
+    "//elsewhere.test",
+    "https://elsewhere.test",
+    "/login",
+    "/checkout/../not-a-page",
+    "/checkout\\other",
+    "/orders\r\nLocation: other",
+  ])
+    assert.equal(accountDestination(input), "/account");
+  assert.equal(
+    accountDestination("/history?tab=requests"),
+    "/history?tab=requests",
+  );
+  const keys = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
+  const before = keys.map((k) => process.env[k]);
+  process.env.GOOGLE_CLIENT_ID = "test-web";
+  process.env.GOOGLE_CLIENT_SECRET = "test-secret";
+  t.after(() =>
+    keys.forEach((k, i) => {
+      if (before[i] === undefined) delete process.env[k];
+      else process.env[k] = before[i];
+    }),
+  );
+  const send = globalThis.fetch;
+  let verified = false;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url === "https://oauth2.googleapis.com/token")
+      return Response.json({ access_token: "test" });
+    if (url === "https://openidconnect.googleapis.com/v1/userinfo")
+      return Response.json({
+        sub: "another-account",
+        name: "Google user",
+        email,
+        email_verified: verified,
+      });
+    throw Error("Unexpected provider request");
+  });
+  async function attempt() {
+    const start = await send(
+      origin + "/api/google?mode=signup&returnTo=%2Fcheckout",
+      { redirect: "manual" },
+    );
+    const state = new URL(start.headers.get("location")).searchParams.get(
+      "state",
+    );
+    const res = await send(
+      origin + "/api/google/callback?code=example&state=" + state,
+      {
+        redirect: "manual",
+        headers: { cookie: start.headers.get("set-cookie").split(";")[0] },
+      },
+    );
+    assert.equal(res.status, 303);
+    assert.doesNotMatch(res.headers.get("set-cookie") || "", /cv_session=/);
+    return res.headers.get("location");
+  }
+  assert.equal(await attempt(), "/signup?error=google&returnTo=%2Fcheckout");
+  verified = true;
+  assert.equal(await attempt(), "/signup?error=existing&returnTo=%2Fcheckout");
+  const rows = await db.all("SELECT id, google FROM users");
+  assert.deepEqual(rows, [{ id: local.user.id, google: null }]);
+});
+
+test("MySQL cart snapshots, stale revisions, order lines and ownership", async (t) => {
+  const { api, create, db } = await setup(t);
+  const a = await create(email),
+    b = await create("other@example.test");
+  for (const route of [
+    "cart",
+    "market",
+    "history?kind=cart",
+    "history?kind=listings",
+  ])
+    await api(route, null, "", 401);
+  const cart = {
+    revision: 0,
+    action: "addItem",
+    items: [{ id: "976", qty: 1, price: 1 }],
+    savedItems: [{ id: "1086", qty: 1 }],
+  };
+  const { revision } = await api("cart", cart, a.cookie);
+  assert.equal(revision, 1);
+  await api("cart", cart, a.cookie, 409);
+  await api("cart", { ...cart, accountId: a.user.id }, b.cookie, 409);
+  await api(
+    "cart",
+    { ...cart, revision: 1, items: [{ id: "976", qty: 500 }] },
+    a.cookie,
+    400,
+  );
+  assert.equal((await api("cart", null, a.cookie)).items[0].price, 49990);
+  assert.equal((await api("cart", null, b.cookie)).items.length, 0);
+  const submit = { revision: 1, method: "cod", items: cart.items };
+  const order = await api("orders", submit, a.cookie);
+  await api("orders", submit, a.cookie, 409);
+  const latest = await api("cart", null, a.cookie);
+  assert.equal(latest.items.length, 0);
+  assert.equal(latest.savedItems.length, 1);
+  assert.equal((await db.one("SELECT COUNT(*) AS n FROM order_items")).n, 1);
+  const log = await api("history?kind=cart", null, a.cookie);
+  assert.equal(log.events[0].snapshot.orderId, order.id);
+  assert.equal(log.events[1].snapshot.items[0].price, 49990);
+  assert.deepEqual((await api("history?kind=cart", null, b.cookie)).events, []);
+  await api("delete", { current: password }, a.cookie);
+  for (const table of [
+    "cart_history",
+    "cart_items",
+    "order_items",
+    "order_events",
+    "orders",
+  ])
+    assert.equal((await db.one("SELECT COUNT(*) AS n FROM " + table)).n, 0);
+  const movement = await db.one(
+    "SELECT order_id,balance FROM inventory_movements WHERE reason='sale'",
+  );
+  assert.deepEqual(movement, { order_id: null, balance: 98 });
+});
+test("MySQL catalog preserves stock and prices, prevents stale checkout and records order activity", async (t) => {
+  const { api, create, db } = await setup(t);
+  const { cookie } = await create(email);
+  const items = [{ id: "976", qty: 2, price: 1 }];
+  await db.run("UPDATE products SET price=25000 WHERE id='976'");
+  await db.transaction((tx) => changeStock(tx, "976", -97));
+  await assert.rejects(
+    db.transaction((tx) => changeStock(tx, "976", -3)),
+    /Invalid stock/,
+  );
+  await seedCatalog(db);
+  const { products } = await api("catalog");
+  const ps5 = products.find((p) => p.id === "976");
+  await verifyInventory(db);
+  assert.equal(ps5.price, 25000);
+  assert.equal(ps5.available, 2);
+  await api(
+    "cart",
+    { items, savedItems: [], action: "addItem", revision: 0 },
+    cookie,
+  );
+  assert.equal((await api("cart", null, cookie)).items[0].price, 25000);
+  const order = { items, method: "card", revision: 1, expectedTotal: 50000 };
+  await api("orders", { ...order, expectedTotal: 99980 }, cookie, 409);
+  await db.run("UPDATE products SET active=0 WHERE id='976'");
+  await api("orders", order, cookie, 409);
+  assert.equal((await api("cart", null, cookie)).revision, 1);
+  assert.equal((await db.one("SELECT COUNT(*) AS n FROM orders")).n, 0);
+  await db.run("UPDATE products SET active=1 WHERE id='976'");
+  const { id } = await api("orders", order, cookie);
+  await db.run("UPDATE products SET price=50000 WHERE id='976'");
+  await seedCatalog(db);
+  const saved = (await api("orders?id=" + id, null, cookie)).orders[0];
+  assert.equal(saved.total, 50000);
+  assert.deepEqual(
+    saved.events.map((e) => e.event),
+    ["placed", "simulated_payment"],
+  );
+  assert.equal(
+    (await api("history?kind=cart", null, cookie)).events[1].snapshot.items[0]
+      .price,
+    25000,
+  );
+  const rows = await db.all(
+    "SELECT reason,delta,balance FROM inventory_movements WHERE product_id='976' ORDER BY id",
+  );
+  assert.deepEqual(rows, [
+    { reason: "opening", delta: 99, balance: 99 },
+    { reason: "adjustment", delta: -97, balance: 2 },
+    { reason: "sale", delta: -2, balance: 0 },
+  ]);
+  await verifyInventory(db);
+  await db.run("UPDATE inventory SET available=1 WHERE product_id='976'");
+  await assert.rejects(verifyInventory(db), /movement history for 976/);
+});
+test("two buyers racing for one unit can only complete one entire order", async (t) => {
+  const { api, create, db } = await setup(t);
+  const a = await create(email),
+    b = await create("other@example.test");
+  await db.transaction((tx) => changeStock(tx, "976", -98));
+  const items = [
+    { id: "976", qty: 1 },
+    { id: "1086", qty: 2 },
+  ];
+  const buy = (cookie, lines) =>
+    api(
+      "orders",
+      { items: lines, method: "cod", revision: 0 },
+      cookie,
+      [200, 409],
+    );
+  const results = await Promise.all([
+    buy(a.cookie, items),
+    buy(b.cookie, [...items].reverse()),
+  ]);
+  assert.deepEqual(results.map((r) => r.httpStatus).sort(), [200, 409]);
+  assert.match(results.find((r) => r.httpStatus === 409).error, /out of stock/);
+  assert.equal((await db.one("SELECT COUNT(*) AS n FROM orders")).n, 1);
+  assert.equal((await db.one("SELECT COUNT(*) AS n FROM cart_history")).n, 1);
+  assert.equal(
+    (await db.one("SELECT available FROM inventory WHERE product_id='976'"))
+      .available,
+    0,
+  );
+  assert.equal(
+    (await db.one("SELECT available FROM inventory WHERE product_id='1086'"))
+      .available,
+    97,
+  );
+  assert.equal(
+    (
+      await db.one(
+        "SELECT COUNT(*) AS n FROM inventory_movements WHERE reason='sale'",
+      )
+    ).n,
+    2,
+  );
+});
+test("MySQL sale and rental histories preserve events and private, server-priced requests", async (t) => {
+  const { api, create, db } = await setup(t);
+  const a = await create(email),
+    b = await create("other@example.test");
+  const createSale = {
+    kind: "sale",
+    action: "created",
+    item: {
+      name: "Demo",
+      category: "Games",
+      price: 123,
+      description: "Sample gear",
+      condition: "Good",
+    },
+  };
+  const sale = await api("listings", createSale, a.cookie);
+  const update = {
+    kind: "sale",
+    id: sale.id,
+    action: "updated",
+    item: { ...createSale.item, price: 456 },
+  };
+  await api("listings", update, b.cookie, 404);
+  await api(
+    "listings",
+    { ...update, item: { ...update.item, image: "javascript:void(0)" } },
+    a.cookie,
+    400,
+  );
+  await api("listings", update, a.cookie);
+  await api("listings", { ...update, action: "sold" }, a.cookie);
+  await api("listings", { ...update, action: "deleted" }, a.cookie);
+  const listing = await api(
+    "listings",
+    {
+      kind: "rental",
+      action: "created",
+      item: {
+        consoleName: "Sample Switch",
+        type: "Switch",
+        condition: "Good",
+        city: "Karnal",
+        ownerName: "Owner",
+        hourlyRate: 175,
+        extraControllerPrice: 50,
+        deposit: 700,
+        minHours: 2,
+        includedControllers: 1,
+        delivery: "Both",
+        phone: "discard-me",
+      },
+    },
+    a.cookie,
+  );
+  const booking = {
+    listingId: listing.id,
+    renterDate: "2099-04-17",
+    hours: 3,
+    extraControllers: 2,
+    total: 1,
+    phone: "discard-me",
+  };
+  await api("requests", booking, b.cookie, 404);
+  await api("requests", { ...booking, hours: 1 }, a.cookie, 400);
+  await api(
+    "requests",
+    { ...booking, renterDate: "2021-02-30" },
+    a.cookie,
+    400,
+  );
+  const request = await api("requests", booking, a.cookie);
+  assert.equal(request.total, 625);
+  assert.equal(request.deposit, 700);
+  assert.equal((await api("market", null, a.cookie)).rentals[0].id, listing.id);
+  await api(
+    "listings",
+    { kind: "rental", id: listing.id, action: "deleted" },
+    a.cookie,
+  );
+  await api("requests", booking, a.cookie, 404);
+  const market = await api("market", null, a.cookie);
+  assert.equal(market.sales.length + market.rentals.length, 0);
+  assert.equal(market.requests[0].total, 625);
+  assert.equal((await api("market", null, b.cookie)).requests.length, 0);
+  const log = await api("history?kind=listings", null, a.cookie);
+  assert.deepEqual(
+    log.events.map((e) => e.action),
+    ["deleted", "created", "deleted", "sold", "updated", "created"],
+  );
+  assert.equal(log.events.at(-1).snapshot.price, 123);
+  assert.equal(log.events.at(-2).snapshot.price, 456);
+  assert.ok(!JSON.stringify([log, market]).includes("discard-me"));
+  await api("delete", { current: password }, a.cookie);
+  for (const table of [
+    "rental_requests",
+    "rental_listings",
+    "sale_listings",
+    "listing_history",
+  ])
+    assert.equal((await db.one("SELECT COUNT(*) AS n FROM " + table)).n, 0);
 });

@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { store } from "./store";
 import { AuthProvider } from "./context/AuthContext";
 import { UIProvider } from "./context/UIContext";
+import { CatalogProvider } from "./context/CatalogContext";
 import App from "./App";
 import "./styles/system.css";
 import "./styles/store.css";
@@ -18,7 +19,9 @@ createRoot(document.getElementById("root")).render(
     <BrowserRouter>
       <AuthProvider>
         <UIProvider>
-          <App />
+          <CatalogProvider>
+            <App />
+          </CatalogProvider>
         </UIProvider>
       </AuthProvider>
     </BrowserRouter>

@@ -445,8 +445,7 @@ footer {
   gap: var(--gap);
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
+  scroll-snap-type: x proximity;
   scrollbar-width: none;
   padding: 9px 0 20px;
   margin-bottom: -20px;

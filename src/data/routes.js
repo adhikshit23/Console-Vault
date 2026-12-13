@@ -37,11 +37,12 @@ export const privatePages = {
   cart: "Cart",
   account: "My account",
   orders: "My orders",
+  history: "My activity",
   "order-confirmation": "Order confirmation",
   settings: "Account settings",
 };
-// Only built-in inventory belongs in a public sitemap. Browser-local listings
-// have UUIDs and can be resolved only after the app reads this device's storage.
+// Only built-in inventory belongs in a public sitemap. A listing may belong
+// to a signed-in account or to a guest on this device.
 export const itemPages = new Map([
   ...catalog.map((p) => ["product/" + p.id, { name: p.title, image: p.image }]),
   ...seeds.map((p) => [
@@ -58,7 +59,7 @@ export function meta(path) {
   const slug = path.replace(/^\/|\/$/g, "");
   const item = itemPages.get(slug);
   if (item || localItem.test(slug) || /^sell\/listing-\d{13}$/.test(slug)) {
-    const name = item?.name || "Local listing";
+    const name = item?.name || "Marketplace listing";
     return {
       index: !!item,
       found: true,

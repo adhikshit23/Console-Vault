@@ -9,11 +9,11 @@ const answers = [
   ],
   [
     "Can I rent a console by the hour?",
-    "Choose Rentals, filter by city or console, then enter your hours and extra controllers. The demo shows the rental total and the separate deposit before saving a local request.",
+    "Choose Rentals, filter by city or console, then enter your hours and extra controllers. The demo shows the rental total and the separate deposit before saving your request.",
   ],
   [
     "Where are my listings?",
-    "Open Sell on the same browser and scroll to Marketplace. Rental listings and requests appear under Rentals. These examples stay on your device.",
+    "Signed-in users can open My activity to see listing history, active rentals and previous rental requests. Guest listings stay in the browser where you created them.",
   ],
   [
     "Are these live prices?",
@@ -25,7 +25,7 @@ const answers = [
   ],
   [
     "Can I save an item without buying it?",
-    "Use the heart on a product. Open your cart and choose Saved to move it back. The list is shared by users of this browser.",
+    "Use the heart on a product. Open your cart and choose Saved to move it back. Your guest cart and saved items merge into your account at sign-in.",
   ],
 ];
 const content = {
@@ -82,19 +82,24 @@ const content = {
       <h2>Accounts and orders</h2>
       <p>
         The store keeps your display name, email, password hash or Google
-        account identifier, sessions and demo orders on its server. It discards
-        checkout address fields after use. Account deletion removes your
-        profile, sessions and orders. Messages submitted through Contact remain
-        in the support inbox with your name and email.
+        account identifier, sessions and demo orders on its server. When you
+        sign in, it also stores your cart and saved items, cart changes, sale
+        and rental listings, listing changes and rental requests. Removing a
+        listing keeps its history. Account deletion removes all of these account
+        records. Stock changes remain without a link to your order. Checkout
+        addresses and sample rental phone numbers stay on your device. Messages
+        submitted through Contact remain in the support inbox with your name and
+        email.
       </p>
       <h2>Cookies and storage</h2>
       <p>
         Essential cookies maintain sign-in and the optional Google sign-in flow.
-        The session expires after seven days. The browser stores your cart,
-        saved items, demo listings, rental activity and preference choice.
-        Anyone using this browser can see that local activity. Use sample
-        details. Clear site data to erase it. Theme storage is optional and can
-        be changed through Cookie settings below.
+        The session expires after seven days. Guests share this browser’s local
+        cart, saved items, demo listings and rental activity. Guest cart items
+        and saved products move to your account at sign-in. Guest listings and
+        requests remain separate on this device. Use sample details. Clear site
+        data to erase it. Theme storage is optional and can be changed through
+        Cookie settings below.
       </p>
       <h2>External services</h2>
       <p>

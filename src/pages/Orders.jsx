@@ -2,6 +2,12 @@ import { useState, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { request } from "../utils/api";
 import { rupees, productPath, byId } from "../utils/product";
+const activity = {
+  recorded: "Previous order recorded",
+  placed: "Order placed",
+  due_on_delivery: "Cash on delivery selected",
+  simulated_payment: "Demo payment completed",
+};
 export default function Orders({ confirmation = false }) {
   const [params] = useSearchParams(),
     id = confirmation ? params.get("id") : null;
@@ -70,7 +76,22 @@ export default function Orders({ confirmation = false }) {
               <strong>{rupees(order.total)}</strong>
             </div>
             {confirmation ? (
-              <p>Demo order recorded. No real payment or delivery.</p>
+              <>
+                {!!order.events?.length && (
+                  <section className="stack">
+                    <h3>Order activity</h3>
+                    {order.events.map(({ event, created }) => (
+                      <div className="between line" key={event}>
+                        <span>{activity[event]}</span>
+                        <small>
+                          {new Date(created).toLocaleString("en-IN")}
+                        </small>
+                      </div>
+                    ))}
+                  </section>
+                )}
+                <p>Demo order recorded. No real payment or delivery.</p>
+              </>
             ) : (
               <Link to={"/order-confirmation?id=" + order.id}>
                 View details

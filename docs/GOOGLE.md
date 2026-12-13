@@ -1,0 +1,28 @@
+# Google sign-in and sign-up
+
+## Connect your Google client
+
+1. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), choose your project. Configure the app name, support email and audience if prompted. When the app is in testing, add your Google account as a test user if required.
+2. Select **Create client** and choose **Web application**. An existing Web application client also works.
+3. Under **Authorized redirect URIs**, add the exact URL for each site you use. Match the protocol, hostname, port and path. See [Google's web server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server).
+
+| Site | Authorized redirect URI |
+| --- | --- |
+| Local Vite server | `http://127.0.0.1:5173/api/google/callback` |
+| Local production preview | `http://127.0.0.1:4173/api/google/callback` |
+| Vite opened with localhost | `http://localhost:5173/api/google/callback` |
+| Deployed website | `https://your-domain.example/api/google/callback` with your actual domain |
+
+4. Download the client JSON. For this local project, save it as `.data/google-client.json` next to the `.data/mysql` directory, then restart `npm run dev`. Keep this file private. It must contain the Google Web application client under the `web` key.
+5. For deployment, configure `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server environment and set `APP_ORIGIN` to the site's HTTPS origin. The environment pair takes precedence over the JSON file. Keep credentials out of source control, public folders, browser code, chat and variables beginning with `VITE_`.
+
+## Verify the flow
+
+- On [Sign up](http://127.0.0.1:5173/signup), choose **Sign up with Google** and select a verified Google account. The first successful visit creates a MySQL user. A Google-only account has no password until you set one through email.
+- Sign out, visit [Sign in](http://127.0.0.1:5173/login) and choose **Sign in with Google** with the same account. Confirm that the same profile and saved cart appear.
+- Start from checkout as a guest. After sign-in, the site should return to checkout with the cart intact. Cancelling Google access should return you to the original access tab.
+- The store identifies a returning Google account by its unique Google subject. A matching password account stays separate. Sign in with that account's password or use password recovery.
+
+Both buttons use [the same callback](../server/google.js). The server exchanges an authorization code, reads the verified profile and issues a ConsoleVault session. The store saves the Google identifier, email and display name. It does not store Google access tokens. The temporary OAuth cookie expires after ten minutes. If Google reports a redirect mismatch, check the exact origin in the address bar and append `/api/google/callback`.
+
+Run `npm run build` and `npm run test:browser -- tests/google.spec.js` for the browser flow using a simulated provider and an isolated MySQL test schema. The button uses the [official Google brand asset](https://developers.google.com/identity/branding-guidelines).

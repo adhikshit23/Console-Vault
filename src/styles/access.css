@@ -152,6 +152,62 @@
   font-size: clamp(31px, 3vw, 40px);
   margin: 4px 0 0;
 }
+.accessForm .googleAccess {
+  min-height: 48px;
+  width: 100%;
+  gap: 10px;
+  padding: 3px 12px;
+  border-radius: var(--pill);
+  border: 1px solid #747775;
+  background: #fff;
+  color: #1f1f1f;
+  font:
+    500 14px/20px Roboto,
+    "Inter Variable",
+    sans-serif;
+  box-shadow: 0 3px 10px #0001;
+}
+.accessForm .googleAccess:enabled:hover {
+  background-color: #fff;
+  border-color: #4285f4;
+  box-shadow:
+    0 0 0 3px var(--bloom),
+    0 4px 12px #0002;
+}
+.googleAccess img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-inline: -10px;
+  clip-path: circle(14px);
+}
+.googleNotice {
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.googleNotice summary {
+  margin-top: 6px;
+  color: var(--link);
+}
+.googleNotice code {
+  user-select: all;
+  font-size: 13px;
+}
+.emailDivider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.emailDivider::before,
+.emailDivider::after {
+  content: "";
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
 .accessForm form {
   gap: 18px;
 }

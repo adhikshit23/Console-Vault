@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Link,
   Navigate,
@@ -12,6 +12,92 @@ import Field from "../components/Field";
 import { useAuth } from "../context/AuthContext";
 import { useUI } from "../context/UIContext";
 import { passwordHint, passwordIssue } from "../utils/validators";
+import { accountDestination } from "../utils/accountDestination";
+
+const googleErrors = new Map([
+  [
+    "existing",
+    "That email is already registered. Sign in with your password to access your account.",
+  ],
+  [
+    "cancelled",
+    "Google sign-in was cancelled. You can try again or continue with email.",
+  ],
+  ["limited", "Too many attempts. Try again in 15 minutes."],
+  [
+    "unavailable",
+    "Google sign-in isn’t configured yet. Please use email for now.",
+  ],
+  [
+    "google",
+    "Google couldn’t verify your account. Try again with a verified Google email.",
+  ],
+]);
+
+function GoogleAccess({
+  mode,
+  destination,
+  disabled,
+  available,
+  initialError,
+}) {
+  const [opening, setOpening] = useState(false);
+  const [notice, setNotice] = useState(initialError);
+  useEffect(() => {
+    // Re-enable the button if the browser restores this page from history.
+    const restore = () => setOpening(false);
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
+  function start() {
+    if (!available) {
+      setNotice("unavailable");
+      return;
+    }
+    setOpening(true);
+    setNotice(null);
+    const params = new URLSearchParams({ mode, returnTo: destination });
+    window.location.assign("/api/google?" + params);
+  }
+  return (
+    <>
+      <button
+        className="googleAccess"
+        type="button"
+        aria-busy={opening}
+        disabled={disabled || opening}
+        onClick={start}
+      >
+        <img src="/google-signin.png" width="40" height="40" alt="" />
+        {opening
+          ? "Opening Google…"
+          : mode === "signup"
+            ? "Sign up with Google"
+            : "Sign in with Google"}
+      </button>
+      {googleErrors.has(notice) && (
+        <div className="googleNotice" role="status">
+          {googleErrors.get(notice)}
+          {import.meta.env.DEV && notice === "unavailable" && (
+            <details>
+              <summary>Local setup</summary>
+              <p>
+                Register this redirect URI for a Google Web application client.
+              </p>
+              <code>{window.location.origin}/api/google/callback</code>
+              <p>
+                Save the downloaded JSON as{" "}
+                <code>.data/google-client.json</code> and restart the dev
+                server.
+              </p>
+            </details>
+          )}
+        </div>
+      )}
+      <div className="emailDivider">or use email</div>
+    </>
+  );
+}
 
 const titles = {
   login: "Sign in",
@@ -58,7 +144,7 @@ export default function Login() {
   );
 }
 function AccessForm() {
-  const { pathname, hash, state, search } = useLocation();
+  const { pathname, hash, state: routeState, search } = useLocation();
   const navigate = useNavigate();
   const mode = pathname.split("/")[1].toLowerCase();
   const {
@@ -74,20 +160,12 @@ function AccessForm() {
   const { showMessage } = useUI();
   const [pending, setPending] = useState(false),
     [sent, setSent] = useState(false);
-  const oauthError = new URLSearchParams(search).get("error");
-  const [error, setError] = useState(
-    oauthError === "existing"
-      ? "This address already has a password account. Sign in with your password."
-      : oauthError
-        ? "Google sign-in failed. Please try again."
-        : "",
+  const params = new URLSearchParams(search);
+  const [error, setError] = useState("");
+  const destination = accountDestination(
+    routeState?.from ?? params.get("returnTo"),
   );
-  const destination =
-    /^\/(orders|order-confirmation|settings|account|checkout)(\?|$)/.test(
-      state?.from,
-    )
-      ? state.from
-      : "/account";
+  const state = { from: destination };
   const finish = ["verify", "reset"].includes(mode);
   if (user && !finish && mode !== "forgot")
     return <Navigate to={destination} replace />;
@@ -163,8 +241,14 @@ function AccessForm() {
         </>
       ) : (
         <>
-          {mode === "signup" && (
-            <p>Verify your email first, then choose your password.</p>
+          {["login", "signup"].includes(mode) && (
+            <GoogleAccess
+              mode={mode}
+              destination={destination}
+              disabled={loading || pending || !!connection}
+              available={google}
+              initialError={params.get("error")}
+            />
           )}
           {mode === "verify" && (
             <p>Choose a password to finish creating your account.</p>
@@ -223,11 +307,6 @@ function AccessForm() {
               {!pending && <ArrowRight aria-hidden="true" />}
             </button>
           </form>
-          {google && ["login", "signup"].includes(mode) && (
-            <a href="/api/google" className="button">
-              Continue with Google
-            </a>
-          )}
         </>
       )}
       {mode === "login" ? (

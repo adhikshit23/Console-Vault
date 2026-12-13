@@ -22,6 +22,9 @@ const slice = createSlice({
     recentlyRemoved: null,
   },
   reducers: {
+    hydrateCart(_state, { payload: { items, savedItems } }) {
+      return { items, savedItems, recentlyRemoved: null };
+    },
     addItem(state, { payload }) {
       put(state.items, byId.get(payload));
     },
@@ -56,6 +59,7 @@ const slice = createSlice({
   },
 });
 export const {
+  hydrateCart,
   addItem,
   decrease,
   removeItem,
@@ -65,9 +69,6 @@ export const {
   moveToCart,
   clearCart,
 } = slice.actions;
-export const selectCartItems = (s) => s.cart.items;
 export const selectCartCount = (s) =>
   s.cart.items.reduce((n, p) => n + p.qty, 0);
-export const selectCartTotal = (s) =>
-  s.cart.items.reduce((n, p) => n + p.price * p.qty, 0);
 export default slice.reducer;

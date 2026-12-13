@@ -1,31 +1,82 @@
-import { DatabaseSync } from "node:sqlite";
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import mysql from "mysql2/promise";
+import { readFileSync } from "node:fs";
+
+// Test credentials are intentionally separate from the application account.
+export function connectionOptions(prefix = "MYSQL_") {
+  const get = (key) => process.env[prefix + key];
+  const host = get("HOST") || "127.0.0.1";
+  const user = get("USER"),
+    password = get("PASSWORD");
+  if (!user || !password)
+    throw Error("Missing " + prefix + "USER or password. See docs/MYSQL.md.");
+  const local = ["localhost", "127.0.0.1", "::1"].includes(host);
+  const ca = get("SSL_CA");
+  if (!local && !ca)
+    throw Error("Set " + prefix + "SSL_CA for the remote database.");
+  // Hosted deployments can use the system trust store or an environment
+  // variable containing the provider's PEM. Local MySQL uses a file path.
+  const certificate =
+    !ca || ca === "system"
+      ? undefined
+      : ca.includes("-----BEGIN CERTIFICATE-----")
+        ? ca.replaceAll("\\n", "\n")
+        : readFileSync(ca);
+  return {
+    host,
+    port: Number(get("PORT") || 3306),
+    user,
+    password,
+    charset: "utf8mb4",
+    dateStrings: true,
+    connectTimeout: 8000,
+    // MySQL's own per-instance certificate has no local hostname.
+    ...(ca
+      ? {
+          ssl: {
+            ...(certificate ? { ca: certificate } : {}),
+            rejectUnauthorized: true,
+            verifyIdentity: !local,
+          },
+        }
+      : {}),
+  };
+}
+function statements(conn) {
+  const all = async (sql, ...args) => (await conn.execute(sql, args))[0];
+  return {
+    all,
+    one: async (sql, ...args) => (await all(sql, ...args))[0],
+    run: async (sql, ...args) => (await all(sql, ...args)).affectedRows,
+  };
+}
 export function database(
-  file = process.env.DATABASE_FILE || ".data/store.sqlite",
+  config = {
+    ...connectionOptions(),
+    database: process.env.MYSQL_DATABASE || "consolevault",
+  },
 ) {
-  if (file !== ":memory:")
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(file);
-  db.exec(`
- PRAGMA foreign_keys=ON;
- PRAGMA busy_timeout=5000;
- PRAGMA journal_mode=WAL;
- CREATE TABLE IF NOT EXISTS users (
-  id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password TEXT, google TEXT UNIQUE
- );
- CREATE TABLE IF NOT EXISTS sessions (
-  id TEXT PRIMARY KEY, user TEXT REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL
- );
- CREATE TABLE IF NOT EXISTS links (
-  id TEXT PRIMARY KEY, email TEXT, purpose TEXT, name TEXT, expires INTEGER
- );
- CREATE TABLE IF NOT EXISTS limits (id TEXT PRIMARY KEY, count INTEGER, expires INTEGER);
- CREATE TABLE IF NOT EXISTS orders (
-  id TEXT PRIMARY KEY, user TEXT REFERENCES users(id) ON DELETE CASCADE, created INTEGER, details TEXT NOT NULL
- );
- CREATE INDEX IF NOT EXISTS session_expiry ON sessions(expires);CREATE INDEX IF NOT EXISTS link_expiry ON links(expires);CREATE INDEX IF NOT EXISTS limit_expiry ON limits(expires);CREATE INDEX IF NOT EXISTS orders_by_user ON orders(user,created);
- CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, created INTEGER, email TEXT, name TEXT, message TEXT);
- `);
-  return db;
+  const pool = mysql.createPool({
+    ...config,
+    waitForConnections: true,
+    connectionLimit: 8,
+    queueLimit: 100,
+  });
+  return {
+    ...statements(pool),
+    async transaction(work) {
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        const result = await work(statements(conn));
+        await conn.commit();
+        return result;
+      } catch (error) {
+        await conn.rollback();
+        throw error;
+      } finally {
+        conn.release();
+      }
+    },
+    close: () => pool.end(),
+  };
 }

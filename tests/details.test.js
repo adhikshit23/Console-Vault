@@ -22,7 +22,7 @@ test("catalog details match the current inventory", () => {
   }
 });
 
-test("all built-in listings have discoverable URLs and local listings stay private to the browser", () => {
+test("built-in listings have discoverable URLs and personal listings stay out of the sitemap", () => {
   const origin = "https://example.test";
   const [, sitemap] = discovery("/sitemap.xml", origin);
   for (const [path, name] of [

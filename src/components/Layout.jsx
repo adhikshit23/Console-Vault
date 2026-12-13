@@ -22,12 +22,13 @@ import {
 import { selectCartCount } from "../store/cartSlice";
 import { useAuth } from "../context/AuthContext";
 import { useUI } from "../context/UIContext";
-import catalog from "../data/catalog";
+import { useCatalog } from "../context/CatalogContext";
 import { byId, groupFor, productPath, rupees } from "../utils/product";
 import { meta, departments } from "../data/routes";
 import { Logout } from "../pages/Account";
 import Cart from "./Cart";
 import Dialog from "./Dialog";
+import PageScroll, { focusPageStart } from "./PageScroll";
 
 const links = { "": "Home", ...departments, rentals: "Rentals", sell: "Sell" };
 function Brand() {
@@ -206,6 +207,7 @@ function Header() {
   );
 }
 function SearchPanel() {
+  const { catalog } = useCatalog();
   const [query, set] = useState("");
   const { close } = useUI();
   const matches = catalog.filter((p) =>
@@ -273,6 +275,9 @@ function Panels() {
               </Link>
               <Link onClick={close} to="/orders">
                 My orders
+              </Link>
+              <Link onClick={close} to="/history">
+                My activity
               </Link>
               <Link onClick={close} to="/settings">
                 Profile and security
@@ -396,9 +401,11 @@ export default function Layout({ account = false }) {
       ? "index,follow"
       : "noindex,nofollow";
     close();
-    window.scrollTo(0, 0);
-    if (!location.search.includes("highlight="))
-      document.querySelector("main")?.focus({ preventScroll: true });
+    // Highlighted products and Sell anchors position themselves after rendering.
+    const anchor =
+      pathname === "/sell" && ["#market", "#listing"].includes(location.hash);
+    if (!anchor && !new URLSearchParams(location.search).has("highlight"))
+      focusPageStart();
   }, [pathname, close]);
   const { state } = useLocation();
   useEffect(() => {
@@ -429,7 +436,7 @@ export default function Layout({ account = false }) {
         href="#content"
         onClick={(event) => {
           event.preventDefault();
-          document.querySelector("main")?.focus();
+          focusPageStart();
         }}
       >
         Skip to content
@@ -451,6 +458,7 @@ export default function Layout({ account = false }) {
         </>
       )}
       <Preferences />
+      <PageScroll />
     </>
   );
 }

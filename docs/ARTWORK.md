@@ -1,5 +1,7 @@
 # Storefront artwork
 
+The [Google identity icon](../public/google-signin.png) comes from the [official Google sign-in asset bundle](https://developers.google.com/identity/branding-guidelines). Both account tabs use the light Android + Web pill asset at 4× resolution.
+
 The separate account pages use the original [wordmark](../artwork/logo.png) and an [animated WebP](../artwork/sign-in.webp) encoded from [Video_Project_3.gif](../artwork/Video_Project_3.gif). All 157 frames retain their original timing. The account page defaults to the static console photo when reduced motion is enabled. The header control switches between the two versions.
 
 The original [console wallpaper](../artwork/consolePh.jpg) sits behind every page. Vite bundles the source JPEG through [system.css](../src/styles/system.css). The theme tint and glass effects are CSS layers, leaving the original file untouched.

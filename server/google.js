@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { accountDestination } from "../src/utils/accountDestination.js";
 import {
   cookie,
   readCookie,
@@ -8,24 +10,95 @@ import {
 } from "./security.js";
 import { validEmail } from "../src/utils/validators.js";
 
-export const enabled = () =>
-  Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
-export async function google(req, res, url, secure) {
+// The downloaded web-client file is optional and stays outside the public
+// directory. Environment variables take precedence and must be supplied together.
+function localClient() {
+  try {
+    return JSON.parse(
+      readFileSync(
+        new URL("../.data/google-client.json", import.meta.url),
+        "utf8",
+      ),
+    ).web;
+  } catch (err) {
+    if (err.code !== "ENOENT")
+      console.warn("Check the Google web client file in .data.");
+  }
+}
+const fileClient = localClient();
+function client() {
+  const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
+  if (GOOGLE_CLIENT_ID || GOOGLE_CLIENT_SECRET)
+    return { client_id: GOOGLE_CLIENT_ID, client_secret: GOOGLE_CLIENT_SECRET };
+  return fileClient;
+}
+export function enabled() {
+  const config = client();
+  return [config?.client_id, config?.client_secret].every(
+    (value) => typeof value === "string" && value.trim().length > 0,
+  );
+}
+
+export function googleFlow(req, url, secure) {
+  const callback = url.pathname === "/api/google/callback";
+  const [state, verifier, mode, saved] = readCookie(
+    req,
+    "cv_oauth",
+    secure,
+  ).split(".");
+  const source = callback ? mode : url.searchParams.get("mode");
+  const page = source === "signup" ? "signup" : "login";
+  const destination = accountDestination(
+    callback
+      ? Buffer.from(saved || "", "base64url").toString("utf8")
+      : url.searchParams.get("returnTo"),
+  );
+  return {
+    page,
+    destination,
+    state,
+    verifier,
+    failure(error) {
+      const params = new URLSearchParams({ error });
+      if (destination !== "/account") params.set("returnTo", destination);
+      return "/" + page + "?" + params;
+    },
+  };
+}
+
+export async function google(
+  req,
+  res,
+  url,
+  secure,
+  flow = googleFlow(req, url, secure),
+) {
   requireThat(enabled(), "Google sign-in is unavailable.", 404);
-  const client_id = process.env.GOOGLE_CLIENT_ID;
+  const { client_id, client_secret } = client();
   const redirect_uri = url.origin + "/api/google/callback";
   if (url.pathname === "/api/google") {
     const verifier = token(),
       state = token();
     res.setHeader(
       "Set-Cookie",
-      cookie("cv_oauth", state + "." + verifier, 600, secure),
+      cookie(
+        "cv_oauth",
+        [
+          state,
+          verifier,
+          flow.page,
+          Buffer.from(flow.destination).toString("base64url"),
+        ].join("."),
+        600,
+        secure,
+      ),
     );
     const params = new URLSearchParams({
       client_id,
       redirect_uri,
       response_type: "code",
       scope: "openid email profile",
+      prompt: "select_account",
       state,
       code_challenge: digest(verifier),
       code_challenge_method: "S256",
@@ -37,20 +110,25 @@ export async function google(req, res, url, secure) {
       .end();
     return;
   }
-  const [state, code_verifier] = readCookie(req, "cv_oauth", secure).split(".");
+  const { state, verifier: code_verifier } = flow;
   res.setHeader("Set-Cookie", cookie("cv_oauth", "", 0, secure));
   const code = url.searchParams.get("code");
   requireThat(
-    code && code_verifier && state && state === url.searchParams.get("state"),
+    code_verifier && state && state === url.searchParams.get("state"),
     "Sign-in expired.",
   );
+  if (url.searchParams.get("error") === "access_denied") {
+    res.writeHead(303, { Location: flow.failure("cancelled") }).end();
+    return;
+  }
+  requireThat(code && !url.searchParams.has("error"), "Google sign-in failed.");
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     signal: AbortSignal.timeout(10000),
     body: new URLSearchParams({
       code,
       client_id,
-      client_secret: process.env.GOOGLE_CLIENT_SECRET,
+      client_secret,
       redirect_uri,
       grant_type: "authorization_code",
       code_verifier,
@@ -58,6 +136,10 @@ export async function google(req, res, url, secure) {
   });
   requireThat(response.ok, "Google sign-in failed.");
   const { access_token } = await response.json();
+  requireThat(
+    typeof access_token === "string" && access_token,
+    "Google sign-in failed.",
+  );
   const profile = await fetch(
     "https://openidconnect.googleapis.com/v1/userinfo",
     {
@@ -68,7 +150,11 @@ export async function google(req, res, url, secure) {
   requireThat(profile.ok, "Google sign-in failed.");
   const { sub, email, email_verified, name } = await profile.json();
   requireThat(
-    sub && email_verified === true && validEmail(email),
+    typeof sub === "string" &&
+      sub.length > 0 &&
+      sub.length <= 255 &&
+      email_verified === true &&
+      validEmail(email),
     "Use a verified Google email.",
   );
   return {

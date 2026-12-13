@@ -41,6 +41,18 @@ export default function Account() {
       <Link className="button" to="/settings">
         Profile and security
       </Link>
+      <Link className="button" to="/history">
+        Cart history
+      </Link>
+      <Link className="button" to="/history?tab=listings">
+        Listing history
+      </Link>
+      <Link className="button" to="/history?tab=rentals">
+        Listed rentals
+      </Link>
+      <Link className="button" to="/history?tab=requests">
+        My requests
+      </Link>
       <Logout />
     </section>
   );

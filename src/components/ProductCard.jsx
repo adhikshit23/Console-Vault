@@ -4,13 +4,8 @@ import { Heart, Plus, Check, ShoppingBag } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import { addItem, toggleSaved } from "../store/cartSlice";
 import { useUI } from "../context/UIContext";
-import {
-  rupees,
-  isGame,
-  labels,
-  quantityLimit,
-  productPath,
-} from "../utils/product";
+import { cartLimit } from "../context/CatalogContext";
+import { rupees, isGame, labels, productPath } from "../utils/product";
 
 export function Add({ product, full = false }) {
   const { showMessage } = useUI(),
@@ -18,6 +13,12 @@ export function Add({ product, full = false }) {
   const qty = useSelector(
     (s) => s.cart.items.find((i) => i.id === product.id)?.qty || 0,
   );
+  const unavailable =
+    product.available === 0
+      ? "Out of stock"
+      : qty >= cartLimit(product)
+        ? "Cart limit reached"
+        : "";
   return (
     <button
       className={full ? "primary" : "icon add"}
@@ -26,8 +27,8 @@ export function Add({ product, full = false }) {
           ? "Add to cart, " + product.title
           : "Add " + product.title + " to cart"
       }
-      disabled={qty >= quantityLimit}
-      title={qty >= quantityLimit ? "Cart limit reached" : "Add to cart"}
+      disabled={!!unavailable}
+      title={unavailable || "Add to cart"}
       onClick={() => {
         dispatch(addItem(product.id));
         showMessage(product.title + " added to cart");
@@ -36,7 +37,7 @@ export function Add({ product, full = false }) {
       {full ? (
         <>
           <ShoppingBag />
-          Add to cart
+          {unavailable || "Add to cart"}
         </>
       ) : qty ? (
         <Check />
@@ -93,7 +94,9 @@ function ProductCard({ product, highlight }) {
         <Save product={product} />
       </div>
       <div className="productInfo">
-        <small>{labels[product.category]}</small>
+        <small>
+          {product.available === 0 ? "Out of stock" : labels[product.category]}
+        </small>
         <h3>
           <Link className="cardLink" to={productPath(product)}>
             {product.title}

@@ -1,7 +1,10 @@
 import { database } from "./database.js";
 const db = database();
-for (const entry of db
-  .prepare("SELECT * FROM messages ORDER BY created DESC")
-  .iterate())
-  console.log(JSON.stringify(entry));
-db.close();
+try {
+  for (const message of await db.all(
+    "SELECT * FROM messages ORDER BY created DESC",
+  ))
+    console.log(JSON.stringify(message));
+} finally {
+  await db.close();
+}

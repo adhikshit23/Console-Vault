@@ -1,15 +1,11 @@
 import { lazy, Suspense, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useDispatch, useSelector } from "react-redux";
+import { useCatalog, usePricedCart } from "../context/CatalogContext";
+import { useUI } from "../context/UIContext";
+import { placeOrder } from "../store";
 import { MapPin } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import {
-  selectCartItems,
-  selectCartTotal,
-  clearCart,
-} from "../store/cartSlice";
 import { rupees, productPath } from "../utils/product";
-import { request } from "../utils/api";
 import Field from "../components/Field";
 import Dialog from "../components/Dialog";
 const AddressMap = lazy(() => import("../components/AddressMap"));
@@ -21,10 +17,11 @@ const options = {
 };
 export default function Checkout() {
   const { user } = useAuth(),
-    navigate = useNavigate(),
-    dispatch = useDispatch();
-  const items = useSelector(selectCartItems),
-    total = useSelector(selectCartTotal);
+    navigate = useNavigate();
+  const { items, total, shortage } = usePricedCart();
+  const { ready, error: stockError, refresh } = useCatalog();
+  const { open } = useUI();
+  const blocked = !!shortage || !ready;
   const [method, choose] = useState("upi"),
     [address, setAddress] = useState(""),
     [map, toggle] = useState(false);
@@ -32,23 +29,25 @@ export default function Checkout() {
     [error, setError] = useState(""),
     [pending, setPending] = useState(false);
   async function place() {
-    if (pending) return;
+    if (pending || blocked) return;
     setPending(true);
     setError("");
     try {
-      const { id } = await request("orders", {
+      const { id } = await placeOrder(user.id, {
         items: items.map(({ id, qty }) => ({ id, qty })),
         method,
+        expectedTotal: total,
       });
       navigate("/order-confirmation?id=" + id, { replace: true });
-      dispatch(clearCart());
     } catch (err) {
+      if (err.status === 409) await refresh();
       setError(err.message);
       setPending(false);
     }
   }
   function submit(event) {
     event.preventDefault();
+    if (blocked || pending) return;
     setError("");
     const data = new FormData(event.currentTarget);
     if (address.trim().length < 10 || data.get("name").trim() === "")
@@ -65,6 +64,25 @@ export default function Checkout() {
         <Link to="/">Browse the store</Link>
       </div>
     );
+  const warning = stockError ? (
+    <p role="alert">
+      {stockError}{" "}
+      <button type="button" onClick={refresh}>
+        Retry
+      </button>
+    </p>
+  ) : shortage ? (
+    <p role="alert">
+      {shortage.title} has {shortage.available} left.{" "}
+      {dialog ? (
+        "Close this window to adjust your cart."
+      ) : (
+        <button type="button" onClick={() => open("cart")}>
+          Review cart
+        </button>
+      )}
+    </p>
+  ) : null;
   return (
     <section className="section stack">
       <h1>Checkout</h1>
@@ -128,7 +146,8 @@ export default function Checkout() {
             ))}
           </fieldset>
           {error && !dialog && <p role="alert">{error}</p>}
-          <button className="primary" disabled={pending}>
+          {!dialog && warning}
+          <button className="primary" disabled={pending || blocked}>
             {pending
               ? "Placing order…"
               : method === "cod"
@@ -168,7 +187,12 @@ export default function Checkout() {
           </h3>
           <p>Simulate the outcome without entering payment details.</p>
           {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={pending} onClick={place}>
+          {warning}
+          <button
+            className="primary"
+            disabled={pending || blocked}
+            onClick={place}
+          >
             {pending ? "Saving…" : "Simulate successful payment"}
           </button>
           <button

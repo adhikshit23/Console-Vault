@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { request } from "../utils/api";
+import { switchCart, flushCart } from "../store";
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 const signedOut = { user: null, expires: 0, loading: false };
@@ -18,6 +19,7 @@ export function AuthProvider({ children }) {
     const v = ++version.current;
     try {
       const session = await request("session");
+      if (v === version.current) await switchCart(session.user?.id);
       if (v === version.current) set({ ...session, loading: false });
     } catch (error) {
       if (v === version.current) set({ ...signedOut, error: error.message });
@@ -25,6 +27,7 @@ export function AuthProvider({ children }) {
   }, []);
   const expire = useCallback(() => {
     version.current++;
+    switchCart();
     set((s) => ({ ...s, ...signedOut, expired: true }));
   }, []);
   useEffect(() => {
@@ -47,9 +50,11 @@ export function AuthProvider({ children }) {
     return () => clearTimeout(id);
   }, [state.expires, expire]);
   const act = useCallback(async (route, values = {}) => {
+    await flushCart();
     const response = await request(route, values);
     if ("user" in response) {
       version.current++;
+      await switchCart(response.user?.id);
       set((s) => ({
         ...s,
         ...response,

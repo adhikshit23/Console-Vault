@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useParams, useNavigate } from "react-router-dom";
 import { DetailView, Facts } from "../components/DetailView";
+import MarketData from "../components/MarketData";
+import { request } from "../utils/api";
 import NotFound from "./NotFound";
 import { Gamepad2 } from "lucide-react";
 import {
@@ -69,6 +71,10 @@ function Photo({ item }) {
   );
 }
 export default function Sell() {
+  return <MarketData view={SellPage} />;
+}
+function SellPage({ accountId, market }) {
+  const [pending, setPending] = useState(false);
   const { id } = useParams();
   const { hash } = useLocation();
   const navigate = useNavigate();
@@ -76,7 +82,9 @@ export default function Sell() {
     if (!id && ["#market", "#listing"].includes(hash))
       document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [hash, id]);
-  const [items, setItems] = useState(() => records(key, valid));
+  const [items, setItems] = useState(
+    () => market?.sales ?? records(key, valid),
+  );
   const [form, setForm] = useState(initial),
     [check, showCheck] = useState(false),
     [deleting, ask] = useState(null);
@@ -98,14 +106,37 @@ export default function Sell() {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  function save(next) {
-    setItems(next);
-    if (write(key, next)) showMessage("Marketplace updated");
-    else
-      showMessage(
-        "Storage unavailable. This change lasts until you leave.",
-        "error",
-      );
+  async function save(action, item) {
+    if (pending) return false;
+    setPending(true);
+    setError("");
+    try {
+      const saved = accountId
+        ? await request("listings", {
+            accountId,
+            kind: "sale",
+            action,
+            id: item.id,
+            item,
+          })
+        : item;
+      const next = items.filter((row) => row.id !== item.id);
+      if (action !== "deleted") next.unshift(saved);
+      setItems(next);
+      if (!accountId && !write(key, next))
+        showMessage(
+          "Storage unavailable. This change lasts until you leave.",
+          "error",
+        );
+      else showMessage("Marketplace updated");
+      return true;
+    } catch (error) {
+      setError(error.message);
+      showMessage(error.message, "error");
+      return false;
+    } finally {
+      setPending(false);
+    }
   }
   function edit(item = initial) {
     setForm(item);
@@ -123,7 +154,7 @@ export default function Sell() {
       },
     };
   }
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault();
     const row = {
       ...form,
@@ -137,7 +168,7 @@ export default function Sell() {
       return setError(
         "Include a name, a description and a valid price. Image links must use HTTPS without credentials.",
       );
-    save([row, ...items.filter((i) => i.id !== row.id)]);
+    if (!(await save(form.id ? "updated" : "created", row))) return;
     edit();
     search("");
     filter("All categories");
@@ -186,7 +217,9 @@ export default function Sell() {
         <small>
           {item.demo
             ? "Example resale listing. Sales are simulated."
-            : "This listing is saved only in this browser."}
+            : accountId
+              ? "Saved in your account."
+              : "This guest listing is saved only in this browser."}
         </small>
       </DetailView>
     );
@@ -196,8 +229,19 @@ export default function Sell() {
       <div>
         <h1>Sell your gear</h1>
         <p>
-          Try a listing for free. Only people using this browser can see it.
-          Sales and payments are simulated.
+          {accountId ? (
+            <>
+              Your listings are saved to your account.{" "}
+              <Link to="/history?tab=listings">Listing history</Link>
+            </>
+          ) : (
+            <>
+              Guest listings stay in this browser.{" "}
+              <Link to="/login">Sign in</Link> before listing to save activity
+              to your account.
+            </>
+          )}{" "}
+          Sales are simulated.
         </p>
       </div>
       <div className="pair alignStart">
@@ -243,8 +287,8 @@ export default function Sell() {
             {...control("description")}
           />
           {error && <p role="alert">{error}</p>}
-          <button className="primary">
-            {form.id ? "Save changes" : "Publish listing"}
+          <button className="primary" disabled={pending}>
+            {pending ? "Saving…" : form.id ? "Save changes" : "Publish listing"}
           </button>
           {form.id && (
             <button type="button" onClick={() => edit()}>
@@ -347,11 +391,7 @@ export default function Sell() {
                       <button
                         onClick={() => {
                           if (form.id === item.id) edit();
-                          save(
-                            items.map((i) =>
-                              i.id === item.id ? { ...i, status: "Sold" } : i,
-                            ),
-                          );
+                          save("sold", { ...item, status: "Sold" });
                         }}
                       >
                         Mark sold
@@ -369,12 +409,17 @@ export default function Sell() {
       </section>
       {deleting && (
         <Dialog title="Delete listing?" close={() => ask(null)}>
-          <p>{deleting.name} will be removed from this browser.</p>
+          <p>
+            {deleting.name} will be removed from your listings.
+            {accountId && " Its history will remain in your account."}
+          </p>
+          {error && <p role="alert">{error}</p>}
           <button
             className="danger"
-            onClick={() => {
+            disabled={pending}
+            onClick={async () => {
+              if (!(await save("deleted", deleting))) return;
               if (form.id === deleting.id) edit();
-              save(items.filter((i) => i.id !== deleting.id));
               ask(null);
             }}
           >

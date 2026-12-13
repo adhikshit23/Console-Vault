@@ -53,7 +53,7 @@ const questions = [
   ],
   [
     "How does selling work?",
-    "Choose Sell, enter a few details about your gear and compare the price guide. Your listing stays in this browser. You can edit it or mark it sold.",
+    "Choose Sell, enter a few details and compare the price guide. Sign in before listing to keep the history in your account. You can edit a listing or mark it sold.",
   ],
   [
     "When will my order arrive?",
@@ -166,10 +166,7 @@ export default function AccessFrame({ children }) {
   }, []);
   function getStarted() {
     const form = document.getElementById("authSection");
-    form.scrollIntoView({
-      block: "center",
-      behavior: window.matchMedia(motionQuery).matches ? "instant" : "smooth",
-    });
+    form.scrollIntoView({ block: "center" });
     (form.querySelector("input") || form).focus({ preventScroll: true });
   }
   return (

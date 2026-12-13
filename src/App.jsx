@@ -11,6 +11,7 @@ const Contact = lazy(() => import("./pages/Contact"));
 const Product = lazy(() => import("./pages/Product"));
 const Checkout = lazy(() => import("./pages/Checkout"));
 const Orders = lazy(() => import("./pages/Orders"));
+const History = lazy(() => import("./pages/History"));
 const Login = lazy(() => import("./pages/Login"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Rentals = lazy(() => import("./pages/Rentals"));
@@ -68,6 +69,14 @@ export default function App() {
           <Route path="rentals/:id?" element={<Rentals />} />
           <Route path="sell/:id?" element={<Sell />} />
           <Route path="contact" element={<Contact />} />
+          <Route
+            path="history"
+            element={
+              <RequireAuth>
+                <History />
+              </RequireAuth>
+            }
+          />
           <Route
             path="checkout"
             element={

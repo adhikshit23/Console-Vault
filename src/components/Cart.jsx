@@ -1,4 +1,5 @@
-import { useSelector, useDispatch } from "react-redux";
+import { useDispatch } from "react-redux";
+import { cartLimit, usePricedCart } from "../context/CatalogContext";
 import { Link } from "react-router-dom";
 import { Heart, Minus, Plus, Trash2, ShoppingBag } from "lucide-react";
 import {
@@ -10,13 +11,12 @@ import {
   toggleSaved,
   moveToCart,
   clearCart,
-  selectCartTotal,
 } from "../store/cartSlice";
-import { rupees, quantityLimit, productPath } from "../utils/product";
+import { rupees, productPath } from "../utils/product";
 import { useUI } from "../context/UIContext";
 export default function Cart({ saved = false }) {
-  const { items, savedItems, recentlyRemoved } = useSelector((s) => s.cart),
-    total = useSelector(selectCartTotal);
+  const { items, savedItems, recentlyRemoved, total, shortage } =
+    usePricedCart();
   const dispatch = useDispatch(),
     { open, close } = useUI();
   const lines = saved ? savedItems : items;
@@ -60,8 +60,16 @@ export default function Cart({ saved = false }) {
               {rupees(p.price)}
               {p.qty > 1 ? " × " + p.qty : ""}
             </small>
+            {p.qty > cartLimit(p) && (
+              <small role="alert">
+                {p.available ? "Only " + p.available + " left" : "Out of stock"}
+              </small>
+            )}
             {saved ? (
-              <button onClick={() => dispatch(moveToCart(p.id))}>
+              <button
+                disabled={p.available === 0}
+                onClick={() => dispatch(moveToCart(p.id))}
+              >
                 Move to cart
               </button>
             ) : (
@@ -77,7 +85,7 @@ export default function Cart({ saved = false }) {
                   {p.qty}
                   <button
                     className="icon"
-                    disabled={p.qty >= quantityLimit}
+                    disabled={p.qty >= cartLimit(p)}
                     aria-label={"Increase " + p.title}
                     onClick={() => dispatch(addItem(p.id))}
                   >
@@ -115,9 +123,13 @@ export default function Cart({ saved = false }) {
             <h3>Total</h3>
             <strong>{rupees(total)}</strong>
           </div>
-          <Link className="button primary" to="/checkout" onClick={close}>
-            Proceed to checkout
-          </Link>
+          {shortage ? (
+            <p role="alert">Adjust unavailable quantities before checkout.</p>
+          ) : (
+            <Link className="button primary" to="/checkout" onClick={close}>
+              Proceed to checkout
+            </Link>
+          )}
           <button onClick={() => dispatch(clearCart())}>Clear cart</button>
         </>
       )}

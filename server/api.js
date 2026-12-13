@@ -2,7 +2,7 @@ import { isIP } from "node:net";
 import { randomUUID } from "node:crypto";
 import { database } from "./database.js";
 import { mailer } from "./mail.js";
-import { google, enabled } from "./google.js";
+import { google, googleFlow, enabled } from "./google.js";
 import {
   cookie,
   readCookie,
@@ -14,7 +14,9 @@ import {
   requireThat,
 } from "./security.js";
 import { validEmail, passwordIssue } from "../src/utils/validators.js";
-import { byId, quantityLimit } from "../src/utils/product.js";
+import { checkout, orders, readCart, saveCart } from "./cart.js";
+import { catalog } from "./inventory.js";
+import { market, book, changeListing, history } from "./marketplace.js";
 
 const lifetime = 7 * 24 * 3600;
 const invalidLink =
@@ -32,114 +34,106 @@ async function body(req) {
     "JSON required.",
     415,
   );
-  let size = 0;
-  const chunks = [];
-  for await (const chunk of req) {
-    size += chunk.length;
-    requireThat(size <= 16384, "Request is too large.", 413);
-    chunks.push(chunk);
-  }
   let data;
   try {
-    data = JSON.parse(Buffer.concat(chunks).toString());
-  } catch {}
+    // Vercel can supply parsed JSON. Local Node and Vite provide a stream.
+    requireThat(
+      Number(req.headers["content-length"] || 0) <= 16384,
+      "Request is too large.",
+      413,
+    );
+    if (req.body !== undefined) {
+      data = req.body;
+      requireThat(
+        Buffer.byteLength(JSON.stringify(data)) <= 16384,
+        "Request is too large.",
+        413,
+      );
+    } else {
+      let size = 0;
+      const chunks = [];
+      for await (const chunk of req) {
+        size += chunk.length;
+        requireThat(size <= 16384, "Request is too large.", 413);
+        chunks.push(chunk);
+      }
+      data = JSON.parse(Buffer.concat(chunks).toString());
+    }
+  } catch (error) {
+    if (error.status === 413) throw error;
+    requireThat(false, "Invalid request.");
+  }
   requireThat(
     data && typeof data === "object" && !Array.isArray(data),
     "Invalid request.",
   );
   return data;
 }
-function orderDetails(data) {
-  const { method, items } = data;
-  requireThat(
-    ["cod", "upi", "card", "netbanking"].includes(method),
-    "Select a payment method.",
-  );
-  requireThat(
-    Array.isArray(items) && items.length && items.length <= byId.size,
-    "Check your cart.",
-  );
-  const seen = new Set();
-  const lines = items.map((item) => {
-    const p = byId.get(item?.id);
-    requireThat(
-      p &&
-        !seen.has(p.id) &&
-        Number.isInteger(item.qty) &&
-        item.qty > 0 &&
-        item.qty <= quantityLimit,
-      "Check your cart quantities.",
-    );
-    seen.add(p.id);
-    return { id: p.id, title: p.title, price: p.price, qty: item.qty };
-  });
-  return {
-    items: lines,
-    total: lines.reduce((sum, item) => sum + item.price * item.qty, 0),
-    method,
-    status: method === "cod" ? "Pay on delivery (demo)" : "Simulated payment",
-  };
-}
 
+const profile = (user) => ({
+  id: user.id,
+  email: user.email,
+  name: user.name,
+  hasPassword: Boolean(user.password),
+});
 export function createApi({
   db = database(),
   send,
   origin = process.env.APP_ORIGIN,
+  trustProxy = process.env.TRUST_PROXY === "1",
 } = {}) {
-  const run = (sql, ...params) => db.prepare(sql).run(...params);
-  const one = (sql, ...params) => db.prepare(sql).get(...params);
-  const byEmail = (email) => one("SELECT * FROM users WHERE email=?", email);
-  const findSession = (id) =>
-    one(
-      "SELECT u.*,s.expires FROM sessions s JOIN users u ON s.user=u.id WHERE s.id=? AND s.expires>?",
+  const byEmail = (email, tx = db) =>
+    tx.one(
+      "SELECT * FROM users WHERE email=?" + (tx === db ? "" : " FOR UPDATE"),
+      email,
+    );
+  const findSession = (id, tx = db) =>
+    tx.one(
+      "SELECT u.*,s.expires FROM sessions s JOIN users u ON s.user_id=u.id WHERE s.id=? AND s.expires>?" +
+        (tx === db ? "" : " FOR UPDATE"),
       id,
       Date.now(),
     );
-  function throttle(key, max) {
-    const row = one(
-      "INSERT INTO limits VALUES(?,1,?) ON CONFLICT(id) DO UPDATE SET count=count+1 RETURNING count",
-      digest(key),
-      Date.now() + 900000,
-    );
+  let nextCleanup = 0;
+
+  async function throttle(key, max) {
+    const id = digest(key),
+      now = Date.now(),
+      expiry = now + 900000;
+    const row = await db.transaction(async (tx) => {
+      await tx.run(
+        "INSERT INTO limits (id,attempts,expires) VALUES(?,1,?) ON DUPLICATE KEY UPDATE attempts=IF(expires<=?,1,attempts+1),expires=IF(expires<=?,?,expires)",
+        id,
+        expiry,
+        now,
+        now,
+        expiry,
+      );
+      return tx.one("SELECT attempts FROM limits WHERE id=?", id);
+    });
     requireThat(
-      row.count <= max,
+      row.attempts <= max,
       "Too many attempts. Try again in 15 minutes.",
       429,
     );
   }
-  function issue(user, res, secure) {
-    const raw = token(),
-      expires = Date.now() + lifetime * 1000;
-    run("INSERT INTO sessions VALUES(?,?,?)", digest(raw), user.id, expires);
-    res.appendHeader("Set-Cookie", cookie("cv_session", raw, lifetime, secure));
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        hasPassword: Boolean(user.password),
-      },
-      expires,
-    };
+  async function replacePassword(tx, user, password) {
+    await tx.run("UPDATE users SET password=? WHERE id=?", password, user.id);
+    await tx.run("DELETE FROM sessions WHERE user_id=?", user.id);
+    await tx.run("DELETE FROM links WHERE email=?", user.email);
   }
-  function replacePassword(user, password) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      run("UPDATE users SET password=? WHERE id=?", password, user.id);
-      run("DELETE FROM sessions WHERE user=?", user.id);
-      run("DELETE FROM links WHERE email=?", user.email);
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  }
+
   return async function api(req, res) {
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
     const json = (data) => res.end(JSON.stringify(data));
+    function jsonError(code, error) {
+      res.statusCode = code;
+      json({ error });
+    }
     const callback = req.url.split("?")[0] === "/api/google/callback";
+    let oauth;
     try {
       const host = req.headers.host;
       const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
@@ -154,84 +148,108 @@ export function createApi({
       requireThat(url.origin === base, "Invalid request origin.", 403);
       const route = url.pathname.slice(5);
       const session = digest(readCookie(req, "cv_session", secure));
-      let current = findSession(session);
-      const authenticated = () =>
-        requireThat(current, "Sign in to continue.", 401);
-      for (const table of ["limits", "links", "sessions"])
-        run("DELETE FROM " + table + " WHERE expires<=?", Date.now());
-
+      const forwarded = req.headers["x-real-ip"];
+      const ip =
+        secure && trustProxy && isIP(forwarded)
+          ? forwarded
+          : req.socket.remoteAddress;
+      async function issue(tx, user) {
+        const raw = token(),
+          expires = Date.now() + lifetime * 1000;
+        await tx.run("DELETE FROM sessions WHERE id=?", session);
+        await tx.run(
+          "INSERT INTO sessions (id,user_id,expires) VALUES(?,?,?)",
+          digest(raw),
+          user.id,
+          expires,
+        );
+        return { raw, expires, user: profile(user) };
+      }
+      function setSession({ raw, user, expires }) {
+        res.appendHeader(
+          "Set-Cookie",
+          cookie("cv_session", raw || "", raw ? lifetime : 0, secure),
+        );
+        return { user, expires };
+      }
+      const clearSession = () => json(setSession({ user: null, expires: 0 }));
+      if (Date.now() >= nextCleanup) {
+        nextCleanup = Date.now() + 60000;
+        for (const table of ["limits", "links", "sessions"])
+          await db.run(
+            "DELETE FROM " + table + " WHERE expires<=?",
+            Date.now(),
+          );
+      }
       if (req.method === "GET") {
-        if (route === "session") {
+        if (route === "catalog") return json(await catalog(db));
+        const current = await findSession(session);
+        if (route === "session")
           return json({
-            user: current
-              ? {
-                  id: current.id,
-                  name: current.name,
-                  email: current.email,
-                  hasPassword: Boolean(current.password),
-                }
-              : null,
+            user: current ? profile(current) : null,
             expires: current?.expires || 0,
             google: enabled(),
             devMail: !secure && !process.env.SMTP_HOST,
           });
-        }
         if (route === "google" || callback) {
-          const account = await google(req, res, url, secure);
+          oauth = googleFlow(req, url, secure);
+          if (!enabled())
+            return res
+              .writeHead(303, { Location: oauth.failure("unavailable") })
+              .end();
+          await throttle("google:" + ip, 80);
+          const account = await google(req, res, url, secure, oauth);
           if (!account) return;
-          // Do not silently link a Google identity to an existing password account.
-          let user = one("SELECT * FROM users WHERE google=?", account.sub);
-          if (!user) {
-            if (byEmail(account.email))
-              return res
-                .writeHead(303, { Location: "/login?error=existing" })
-                .end();
-            run(
-              "INSERT INTO users(id,email,name,google) VALUES(?,?,?,?)",
-              randomUUID(),
-              account.email,
-              account.name,
+          const login = await db.transaction(async (tx) => {
+            let user = await tx.one(
+              "SELECT * FROM users WHERE google=? FOR UPDATE",
               account.sub,
             );
-            user = byEmail(account.email);
-          }
-          run("DELETE FROM sessions WHERE id=?", session);
-          issue(user, res, secure);
-          return res.writeHead(303, { Location: "/account" }).end();
-        }
-        if (route === "orders") {
-          authenticated();
-          const id = url.searchParams.get("id");
-          const rows = db
-            .prepare(
-              "SELECT id,created,details FROM orders WHERE user=? AND (? IS NULL OR id=?) ORDER BY created DESC",
-            )
-            .all(current.id, id, id);
-          return json({
-            orders: rows.map(({ id, created, details }) => ({
-              id,
-              created,
-              ...JSON.parse(details),
-            })),
+            if (!user) {
+              if (await byEmail(account.email, tx)) return null;
+              await tx.run(
+                "INSERT INTO users(id,email,name,google) VALUES(?,?,?,?)",
+                randomUUID(),
+                account.email,
+                account.name,
+                account.sub,
+              );
+              user = await byEmail(account.email, tx);
+            }
+            return issue(tx, user);
           });
+          if (!login)
+            return res
+              .writeHead(303, { Location: oauth.failure("existing") })
+              .end();
+          setSession(login);
+          return res.writeHead(303, { Location: oauth.destination }).end();
         }
+        requireThat(current, "Sign in to continue.", 401);
+        const user = current.id;
+        if (url.searchParams.has("accountId"))
+          requireThat(
+            url.searchParams.get("accountId") === user,
+            "Account changed. Reload the page.",
+            409,
+          );
+        if (route === "orders")
+          return json(await orders(db, user, url.searchParams.get("id")));
+        if (route === "cart")
+          return json(await db.transaction((tx) => readCart(tx, user)));
+        if (route === "market") return json(await market(db, user));
+        if (route === "history")
+          return json(await history(db, user, url.searchParams));
         return jsonError(404, "Page unavailable.");
       }
       requireThat(req.method === "POST", "Method unavailable.", 405);
       requireThat(req.headers.origin === base, "Request origin rejected.", 403);
       const data = await body(req);
-      current = findSession(session);
-      // With one trusted TLS proxy, X-Real-IP must be overwritten at the proxy.
-      const forwarded = req.headers["x-real-ip"];
-      const ip =
-        secure && process.env.TRUST_PROXY === "1" && isIP(forwarded)
-          ? forwarded
-          : req.socket.remoteAddress;
       if (route === "contact") {
-        throttle("contact:" + ip, 8);
+        await throttle("contact:" + ip, 8);
         const id = randomUUID();
-        run(
-          "INSERT INTO messages VALUES(?,?,?,?,?)",
+        await db.run(
+          "INSERT INTO messages (id,created,email,name,message) VALUES(?,?,?,?,?)",
           id,
           Date.now(),
           emailOf(data.email),
@@ -241,39 +259,28 @@ export function createApi({
         return json({ id });
       }
       if (route === "logout") {
-        run("DELETE FROM sessions WHERE id=?", session);
-        res.setHeader("Set-Cookie", cookie("cv_session", "", 0, secure));
-        return json({ user: null, expires: 0 });
+        await db.run("DELETE FROM sessions WHERE id=?", session);
+        return clearSession();
       }
-      if (route === "orders") {
-        authenticated();
-        throttle("orders:" + current.id, 50);
-        const details = orderDetails(data),
-          id = "CV-" + randomUUID().toUpperCase().slice(0, 13);
-        run(
-          "INSERT INTO orders VALUES(?,?,?,?)",
-          id,
-          current.id,
-          Date.now(),
-          JSON.stringify(details),
-        );
-        return json({ id });
-      }
-      throttle("auth:" + ip, 80);
+      if (["signup", "forgot", "login", "verify", "reset"].includes(route))
+        await throttle("auth:" + ip, 80);
       if (["signup", "forgot", "login"].includes(route)) {
         const email = emailOf(data.email);
-        throttle(route + ":" + email, route === "login" ? 8 : 5);
-        const user = byEmail(email);
+        await throttle(route + ":" + email, route === "login" ? 8 : 5);
+        const user = await byEmail(email);
         if (route === "login") {
           const ok = await correct(data.password, user?.password);
-          requireThat(
-            ok && byEmail(email)?.password === user.password,
-            loginError,
-            403,
-          );
-          run("DELETE FROM limits WHERE id=?", digest(route + ":" + email));
-          run("DELETE FROM sessions WHERE id=?", session);
-          return json(issue(user, res, secure));
+          requireThat(ok, loginError, 403);
+          const result = await db.transaction(async (tx) => {
+            const fresh = await byEmail(email, tx);
+            requireThat(fresh?.password === user.password, loginError, 403);
+            await tx.run(
+              "DELETE FROM limits WHERE id=?",
+              digest(route + ":" + email),
+            );
+            return issue(tx, fresh);
+          });
+          return json(setSession(result));
         }
         const purpose = route === "signup" ? "verify" : "reset";
         const name =
@@ -282,8 +289,8 @@ export function createApi({
         if (name) {
           const raw = token(),
             id = digest(raw);
-          run(
-            "INSERT INTO links VALUES(?,?,?,?,?)",
+          await db.run(
+            "INSERT INTO links (id,email,purpose,name,expires) VALUES(?,?,?,?,?)",
             id,
             email,
             purpose,
@@ -297,7 +304,7 @@ export function createApi({
               url: base + "/" + purpose + "#" + raw,
             });
           } catch {
-            run("DELETE FROM links WHERE id=?", id);
+            await db.run("DELETE FROM links WHERE id=?", id);
             return jsonError(
               503,
               "Email delivery unavailable. Please try again later.",
@@ -308,83 +315,111 @@ export function createApi({
       }
       if (route === "verify" || route === "reset") {
         const id = digest(clean(data.token, "link", 100));
-        const link = one(
-          "SELECT * FROM links WHERE id=? AND purpose=?",
+        const link = await db.one(
+          "SELECT * FROM links WHERE id=? AND purpose=? AND expires>?",
           id,
           route,
+          Date.now(),
         );
         requireThat(link, invalidLink);
         const problem = passwordIssue(data.password);
         requireThat(!problem, problem);
         const password = await hash(data.password);
-        // Atomically consume after hashing so concurrent uses cannot both win.
-        requireThat(
-          run("DELETE FROM links WHERE id=? AND expires>?", id, Date.now())
-            .changes === 1,
-          invalidLink,
-        );
-        if (route === "verify") {
-          requireThat(!byEmail(link.email), existing, 409);
-          run(
-            "INSERT INTO users(id,email,name,password) VALUES(?,?,?,?)",
-            randomUUID(),
-            link.email,
-            link.name,
-            password,
+        const result = await db.transaction(async (tx) => {
+          // Consume after hashing. Concurrent submissions can only commit once.
+          requireThat(
+            (await tx.run(
+              "DELETE FROM links WHERE id=? AND expires>?",
+              id,
+              Date.now(),
+            )) === 1,
+            invalidLink,
           );
-          run("DELETE FROM links WHERE email=?", link.email);
-          run("DELETE FROM sessions WHERE id=?", session);
-          return json(issue(byEmail(link.email), res, secure));
-        }
-        const user = byEmail(link.email);
-        requireThat(user, invalidLink);
-        replacePassword(user, password);
-        run("DELETE FROM sessions WHERE id=?", session);
-        res.setHeader("Set-Cookie", cookie("cv_session", "", 0, secure));
-        return json({ user: null, expires: 0 });
+          const user = await byEmail(link.email, tx);
+          if (route === "verify") {
+            requireThat(!user, existing, 409);
+            await tx.run(
+              "INSERT INTO users(id,email,name,password) VALUES(?,?,?,?)",
+              randomUUID(),
+              link.email,
+              link.name,
+              password,
+            );
+            await tx.run("DELETE FROM links WHERE email=?", link.email);
+            return issue(tx, await byEmail(link.email, tx));
+          }
+          requireThat(user, invalidLink);
+          await replacePassword(tx, user, password);
+          await tx.run("DELETE FROM sessions WHERE id=?", session);
+        });
+        return result ? json(setSession(result)) : clearSession();
       }
-      authenticated();
+      const current = await findSession(session);
+      requireThat(current, "Sign in to continue.", 401);
+      const user = current.id;
+      // Reject a queued operation from another tab's previous account.
+      if (data.accountId !== undefined)
+        requireThat(
+          data.accountId === user,
+          "Account changed. Reload the page.",
+          409,
+        );
+      if (["orders", "cart", "listings", "requests"].includes(route)) {
+        await throttle(route + ":" + user, route === "cart" ? 600 : 100);
+        const handler = {
+          orders: checkout,
+          cart: saveCart,
+          listings: changeListing,
+          requests: book,
+        }[route];
+        return json(await db.transaction((tx) => handler(tx, user, data)));
+      }
       if (route === "profile") {
         const name = clean(data.name, "display name", 80);
-        run("UPDATE users SET name=? WHERE id=?", name, current.id);
-        return json({
-          user: {
-            id: current.id,
-            email: current.email,
-            name,
-            hasPassword: Boolean(current.password),
-          },
-        });
+        await db.run("UPDATE users SET name=? WHERE id=?", name, user);
+        return json({ user: profile({ ...current, name }) });
       }
       if (route === "password" || route === "delete") {
-        throttle("sensitive:" + current.id, 8);
+        await throttle("sensitive:" + user, 8);
         requireThat(
           await correct(data.current, current.password),
           "Current password is incorrect.",
           403,
         );
-        const problem = passwordIssue(data.password);
-        if (route === "password") requireThat(!problem, problem);
+        if (route === "password") {
+          const problem = passwordIssue(data.password);
+          requireThat(!problem, problem);
+        }
         const password =
           route === "password" ? await hash(data.password) : null;
-        requireThat(
-          findSession(session)?.id === current.id,
-          "Session expired.",
-          401,
-        );
-        if (password) {
-          replacePassword(current, password);
-          return json(issue({ ...current, password }, res, secure));
-        }
-        run("DELETE FROM links WHERE email=?", current.email);
-        run("DELETE FROM users WHERE id=?", current.id);
-        res.setHeader("Set-Cookie", cookie("cv_session", "", 0, secure));
-        return json({ user: null, expires: 0 });
+        const result = await db.transaction(async (tx) => {
+          requireThat(
+            (await findSession(session, tx))?.id === user,
+            "Session expired.",
+            401,
+          );
+          if (password) {
+            await replacePassword(tx, current, password);
+            return issue(tx, { ...current, password });
+          }
+          await tx.run("DELETE FROM links WHERE email=?", current.email);
+          await tx.run("DELETE FROM users WHERE id=?", user);
+        });
+        return result ? json(setSession(result)) : clearSession();
       }
       return jsonError(404, "Page unavailable.");
     } catch (error) {
-      if (callback)
-        return res.writeHead(303, { Location: "/login?error=google" }).end();
+      if (oauth) {
+        const reason =
+          error.status === 429
+            ? "limited"
+            : error.code === "ER_DUP_ENTRY"
+              ? "existing"
+              : "google";
+        return res.writeHead(303, { Location: oauth.failure(reason) }).end();
+      }
+      if (error.code === "ER_DUP_ENTRY")
+        return jsonError(409, "That record already exists.");
       if (!error.status) console.error("API failure", error.code || error.name);
       jsonError(
         error.status || 500,
@@ -392,10 +427,6 @@ export function createApi({
           ? error.message
           : "The store is unavailable. Try again shortly.",
       );
-    }
-    function jsonError(code, error) {
-      res.statusCode = code;
-      json({ error });
     }
   };
 }

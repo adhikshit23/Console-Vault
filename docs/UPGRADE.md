@@ -10,17 +10,19 @@ During browser testing, direct cart navigation failed to open its drawer, sign-o
 
 ## 2. Features and decisions
 
+The [MySQL guide](MYSQL.md) documents the current database, Workbench access, migration and account history.
+
 | Area | User benefit and implementation |
 | --- | --- |
 | Account page | The dedicated /login and /signup pages bring back the original logo, animated console, introduction, marketplace information, FAQ and support contacts. The form sits alongside the introduction on large displays. Get Started moves focus to the first field. |
-| Item details | Product names and images open a dedicated page with art, price, description, key facts, an image viewer, save and cart controls and related products. Rental pages show the rate, minimum cost, deposit and booking action. Resale pages reflect the listing status and let the owner edit active listings on this browser. |
-| Motion | CSS animates page introductions, cards, drawers, tabs, imagery, cart counts, saves and FAQ answers. Scroll effects run when supported. Reduced motion disables transitions and starts the account page with a static background. |
+| Item details | Product names and images open a dedicated page with art, price, description, key facts, an image viewer, save and cart controls and related products. Rental pages show the rate, minimum cost, deposit and booking action. Resale pages reflect the listing status and let the owner edit active listings. |
+| Motion | CSS animates page introductions, cards, drawers, tabs, imagery, cart counts, saves and FAQ answers. Smooth scrolling covers navigation, forms, shelves, drawers and the Back to top control. Reduced motion disables scroll easing and transitions and starts the account page with a static background. |
 | Identity | Signup sends a one-time link before setting a password. Reset uses a separate link type. Links expire in 30 minutes. Password fields support reveal, confirmation and strength checks. The verified email identifies the account. The display name is editable. Password change and deletion require reauthentication. |
 | Sessions | Node checks the account on every protected API request. Opaque session cookies use HttpOnly and SameSite=Lax, with Secure and the host prefix on a public HTTPS origin. Sessions expire after seven days. The browser rechecks on focus. Changing or resetting the password revokes old sessions. |
-| Credential handling | The server uses salted Argon2id, stores digests of link and session tokens, enforces request size and origin checks, and rate-limits attempts in SQLite. Implementation references include [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html). |
-| Optional integrations | Nodemailer supports SMTP delivery. Local development can print links to the terminal. The [Google sign-in flow](https://developers.google.com/identity/openid-connect/openid-connect) uses server-side code exchange, state and PKCE. The button stays hidden without both client credentials. |
-| Shopping | One catalog drives product shelves, search, filters, sorting, pagination, cart recovery and server pricing. Saved items and undo make accidental removals reversible. Orders and confirmation are account-specific. The optional map waits for user action and a second confirmation before changing the address. |
-| Marketplace | Sell includes category estimates, sample market prices, image fallback, edit, mark sold and delete. Rentals support city and type filters, list and browse links, price calculations, deposits and local activity. New requests omit phone values from persistent records. |
+| Credential handling | The server uses salted Argon2id, stores digests of link and session tokens, enforces request size and origin checks, and rate-limits attempts in MySQL. Implementation references include [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html). |
+| Optional integrations | Nodemailer supports SMTP delivery. Local development can print links to the terminal. [Google sign-in and sign-up](GOOGLE.md) use server-side code exchange, state and PKCE. Both tabs offer email access if the Google client is unavailable. |
+| Shopping | MySQL supplies store prices and stock. Checkout checks inventory and records stock changes, order activity and cart history together. Saved items and undo make accidental removals reversible. Orders and confirmation are account-specific. The optional map waits for user action and a second confirmation before changing the address. |
+| Marketplace | Sell includes category estimates, sample market prices, image fallback, edit, mark sold and delete. Rentals support city and type filters, list and browse links, price calculations, deposits and account history. New requests omit phone values from persistent records. |
 | Navigation | Active links, a genre dropdown, mobile menu and footer lead to the catalog, rentals, selling, support and account pages. Search opens from the header or Ctrl/Cmd + K. Old hash bookmarks convert to clean paths. Direct visits to unknown paths return a 404 in the production server. |
 | Help | Contact stores validated messages and returns a reference. The FAQ, About, shipping, wallet, trade-in, support, team, privacy and terms pages explain the project. The original refund policy remains a labeled sample. |
 | Accessibility | Semantic headings, labeled forms, keyboard focus, skip navigation, dialogs, live feedback, empty states, skeletons, reduced motion and opaque glass fallbacks support more devices. The hero carousel advances only on demand. |
@@ -50,7 +52,13 @@ The source of truth is [system.css](../src/styles/system.css). [store.css](../sr
 
 The project contains the updated files directly. Use the whole project folder so the shared catalog, backend and public assets travel together. [README](../README.md) links the entry points and lists the commands. The lockfile pins installed versions. The example environment file contains no credentials.
 
-## Verification on 12 December 2026
+## MySQL verification on 13 December 2026
+
+- The production build and all 10 Node tests passed. The tests covered cart revision conflicts, ownership checks, server pricing, order lines, history after removal, and account deletion using isolated MySQL schemas.
+- All 26 browser tests passed across Chrome, Firefox and WebKit. Each engine checked cart, listing, rental and request history after signing out, clearing local storage and signing back in.
+- The project instance restarted on 127.0.0.1 port 3307. All 13 tables were present, and the running Vite session API reconnected. The existing service on port 3306 stayed up. The earlier SQLite file contained no accounts, orders or messages.
+
+## Storefront verification on 12 December 2026, before the MySQL upgrade
 
 - The production build completed. The initial JavaScript bundle went from 557.87 kB to 251.18 kB, or from 158.80 kB to 83.66 kB when gzipped. Leaflet and the product descriptions load separately. The original 178.63 kB console wallpaper and its bundled copy have matching SHA-256 hashes.
 - npm audit reported zero known vulnerabilities after the upgrade. Node reported its experimental SQLite warning.
@@ -73,6 +81,6 @@ The project contains the updated files directly. Use the whole project folder so
 - [ ] Check the console wallpaper behind the home carousel, catalog and sign-in form in each theme. Scroll under the floating header, open the cart and verify that the text remains legible.
 - [ ] Check the cart, saved items, legacy bookmarks, search keyboard shortcut, pagination, both checkout outcomes and cash on delivery. Verify two accounts cannot read each other’s orders.
 - [ ] Test map tiles, click and drag, failed lookups, manual entry and accepting a suggested address. Check the map provider’s requirements before public use.
-- [ ] Test sample rental pricing, past dates, invalid numbers, listing edits, broken image URLs, blocked storage and refresh. Remember that local listings are visible to others using this browser.
+- [ ] Test sample rental pricing, past dates, invalid numbers, listing edits, broken image URLs, blocked storage and refresh. Guest listings are shared on this browser. Check signed-in listings on a second device.
 - [ ] Confirm the server operator can read a test message with npm run inbox. Review contact details, retention, backups and example policy text.
 - [ ] Check the public sitemap, sharing previews, icon, sample pricing, stock descriptions and rights to catalog images. Review the generated hero for product accuracy.

@@ -1,8 +1,9 @@
 import { useSearchParams } from "react-router-dom";
-import catalog from "../data/catalog";
+import { useCatalog } from "../context/CatalogContext";
 import { groups, labels } from "../utils/product";
 import { departments } from "../data/routes";
 import ProductCard from "../components/ProductCard";
+import { focusPageStart } from "../components/PageScroll";
 export function sortItems(list, order) {
   if (order === "low") return [...list].sort((a, b) => a.price - b.price);
   if (order === "high") return [...list].sort((a, b) => b.price - a.price);
@@ -24,6 +25,7 @@ export function Sort({ order, change }) {
 }
 const size = 10;
 export default function ProductList({ group }) {
+  const { catalog } = useCatalog();
   const [params, set] = useSearchParams();
   const hardware =
     group === "consoles" && params.get("include") === "accessories";
@@ -61,7 +63,7 @@ export default function ProductList({ group }) {
     if (value) next.set(key, value);
     else next.delete(key);
     set(next, { replace: key === "q" });
-    if (key === "page") window.scrollTo(0, 0);
+    if (key === "page") focusPageStart();
   }
   return (
     <section className="section stack">

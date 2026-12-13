@@ -84,10 +84,15 @@ export default function Settings() {
           </button>
         </>
       ) : (
-        <p>
-          <Link to="/forgot">Set a password by email</Link> before changing
-          credentials or deleting your Google account profile here.
-        </p>
+        <section className="panel glass stack">
+          <h2>Signed in with Google</h2>
+          <p>
+            You can also set a ConsoleVault password to sign in by email. You’ll
+            need it to delete your ConsoleVault profile. Your Google account
+            stays separate.
+          </p>
+          <Link to="/forgot">Set a password by email</Link>
+        </section>
       )}
       {deleting && (
         <Dialog
@@ -96,9 +101,9 @@ export default function Settings() {
         >
           <form className="stack" onSubmit={submit("delete")}>
             <p>
-              Your profile, sessions and demo orders will be permanently
-              deleted. Browser listings, cart and support messages stay
-              separate.
+              This permanently deletes your account, sessions, orders, cart,
+              listings, rental requests and activity history. Guest activity on
+              this device and support messages stay separate.
             </p>
             {current}
             {error.delete && <p role="alert">{error.delete}</p>}

@@ -35,9 +35,12 @@ export function UIProvider({ children }) {
         "error",
       );
     }
+    const syncError = (event) => showMessage(event.detail, "error");
+    window.addEventListener("cart-sync-error", syncError);
     window.addEventListener("storage-unavailable", warn);
     return () => {
       clearTimeout(timer.current);
+      window.removeEventListener("cart-sync-error", syncError);
       window.removeEventListener("storage-unavailable", warn);
     };
   }, [showMessage]);

@@ -64,7 +64,7 @@
   .accessIntro > *,
   .accessForm,
   .detailInfo > *,
-  .cartLine,
+  .dialog > .cartLine,
   .genres,
   .mobileNav > a,
   .prose details[open] p,
@@ -148,11 +148,21 @@
     border-color: var(--link);
   }
   @supports (animation-timeline: view()) {
+    @keyframes revealSection {
+      from {
+        opacity: 0.68;
+        translate: 0 8px;
+      }
+      to {
+        opacity: 1;
+        translate: 0 0;
+      }
+    }
     .reveal,
     footer.glass {
-      animation: rise linear both;
+      animation: revealSection ease-out both;
       animation-timeline: view();
-      animation-range: entry 0% entry 22%;
+      animation-range: entry 0% entry 34%;
     }
   }
 }

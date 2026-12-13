@@ -1,0 +1,11 @@
+.data/
+.env
+.env.*
+client_secret*.json
+google-client.json
+*.pem
+*.sqlite*
+test-results/
+playwright-report/
+tests/
+*.log

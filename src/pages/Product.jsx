@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { ArrowUpRight, Maximize2, ShoppingBag } from "lucide-react";
-import { byId, groupFor, isGame, labels, rupees } from "../utils/product";
+import { groupFor, isGame, labels, rupees } from "../utils/product";
 import { departments } from "../data/routes";
-import catalog from "../data/catalog";
+import { useCatalog } from "../context/CatalogContext";
 import { details } from "../data/details";
 import { useUI } from "../context/UIContext";
 import ProductCard, { Add, Save } from "../components/ProductCard";
@@ -43,6 +43,7 @@ function Artwork({ product }) {
 
 export default function Product() {
   const { id } = useParams();
+  const { catalog, byId, error, refresh } = useCatalog();
   const { open } = useUI();
   const inCart = useSelector(
     (s) => s.cart.items.find((item) => item.id === id)?.qty,
@@ -84,6 +85,19 @@ export default function Product() {
             </button>
           )}
         </div>
+        {error ? (
+          <p role="alert">
+            {error} <button onClick={refresh}>Retry</button>
+          </p>
+        ) : (
+          <small role="status">
+            {product.available === undefined
+              ? "Checking stock…"
+              : product.available
+                ? product.available + " in stock"
+                : "Out of stock"}
+          </small>
+        )}
         <div className="detailButtons">
           <Add full product={product} />
           <Save full product={product} />

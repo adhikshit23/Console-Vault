@@ -8,8 +8,8 @@ import {
   Timer,
   Tag,
 } from "lucide-react";
-import { byId, rupees, productPath } from "../utils/product";
-import catalog from "../data/catalog";
+import { rupees, productPath } from "../utils/product";
+import { useCatalog } from "../context/CatalogContext";
 import ProductCard, { Add } from "../components/ProductCard";
 import { Sort, sortItems } from "./ProductList";
 
@@ -43,6 +43,7 @@ const features = [
   },
 ];
 function Hero() {
+  const { byId } = useCatalog();
   const [index, select] = useState(0);
   const slide = features[index],
     product = byId.get(slide.id);
@@ -133,7 +134,7 @@ const featured = [
   "s1086940",
   "3963",
   "4169",
-].map((id) => byId.get(id));
+];
 function Shelf({ title, items, path, games = false }) {
   const track = useRef(null);
   const [order, sort] = useState("");
@@ -160,7 +161,7 @@ function Shelf({ title, items, path, games = false }) {
               order={order}
               change={(v) => {
                 sort(v);
-                track.current.scrollLeft = 0;
+                track.current.scrollTo({ left: 0 });
               }}
             />
           )}
@@ -193,15 +194,21 @@ function Shelf({ title, items, path, games = false }) {
     </section>
   );
 }
-const hardware = catalog.filter(
-  (p) => p.category === "console" || p.category === "accessory",
-);
-const pc = catalog.filter((p) => p.category === "pc");
 export default function Home() {
+  const { catalog, byId } = useCatalog();
+  const hardware = catalog.filter(
+    (p) => p.category === "console" || p.category === "accessory",
+  );
+  const pc = catalog.filter((p) => p.category === "pc");
   return (
     <div className="home">
       <Hero />
-      <Shelf title="Featured games" games path="/games" items={featured} />
+      <Shelf
+        title="Featured games"
+        games
+        path="/games"
+        items={featured.map((id) => byId.get(id))}
+      />
       <section className="pair promos reveal">
         <article className="glass panel stack">
           <Timer />
@@ -224,7 +231,7 @@ export default function Home() {
           <h2>Sell your gear</h2>
           <p>
             Compare sample prices, get an estimate for your gear and manage your
-            local listings.
+            listings.
           </p>
           <Link className="button" to="/sell">
             Get an estimate <ArrowRight />

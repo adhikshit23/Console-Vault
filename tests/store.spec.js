@@ -2,7 +2,8 @@ import { test, expect } from "@playwright/test";
 import { once } from "node:events";
 import AxeBuilder from "@axe-core/playwright";
 import { createStore } from "../server/index.js";
-import { database } from "../server/database.js";
+import { testDatabase } from "./mysql.js";
+import { changeStock } from "../server/inventory.js";
 import { pages } from "../src/data/routes.js";
 import catalog from "../src/data/catalog.js";
 
@@ -12,7 +13,7 @@ const errors = [];
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const field = (page, name) => page.getByLabel(name, { exact: true });
 test.beforeAll(async () => {
-  db = database(":memory:");
+  db = await testDatabase();
   server = createStore({
     db,
     send: async (message) => mail.push(message),
@@ -22,9 +23,9 @@ test.beforeAll(async () => {
   await once(server, "listening");
   base = "http://127.0.0.1:" + server.address().port;
 });
-test.afterAll(() => {
+test.afterAll(async () => {
   server?.close();
-  db?.close();
+  await db?.close();
 });
 test.beforeEach(async ({ page }) => {
   errors.length = 0;
@@ -117,6 +118,14 @@ test("signup, verification, checkout, orders, profile, password, reset, deletion
   await expect(page.locator("dialog")).toContainText("failed");
   await button(page, "Simulate successful payment").click();
   await expect(page.locator("main")).toContainText("Demo order recorded");
+  await expect(page.locator("main")).toContainText("Demo payment completed");
+  expect(
+    (
+      await db.one(
+        "SELECT COUNT(*) AS n FROM inventory_movements WHERE reason='sale'",
+      )
+    ).n,
+  ).toBe(1);
   await page.goto(base + "/orders");
   await expect(page.locator("main")).toContainText("₹49,990");
   await page.goto(base + "/settings");
@@ -332,6 +341,7 @@ test("mobile consent, empty results, keyboard behavior and checkout return", asy
   await field(page, "Cash on delivery").check();
   await button(page, "Place demo order").click();
   await expect(page.locator("main")).toContainText("Pay on delivery (demo)");
+  await expect(page.locator("main")).toContainText("Cash on delivery selected");
   await expect(page.locator("main")).toContainText("Demo order recorded");
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -442,4 +452,255 @@ test("every catalog entry has a card, deep link, description, specs and working 
     await expect(page.locator(".mainArt")).toHaveAttribute("src", p.image);
     await expect(page.locator(".detailButtons .primary")).toBeEnabled();
   }
+});
+
+test("signed-in activity follows the account after clearing browser storage", async ({
+  page,
+}) => {
+  const email = "history@example.test",
+    password = "Good sample password 42";
+  await page.goto(base + "/signup");
+  await field(page, "Display name").fill("Demo customer");
+  await field(page, "Email address").fill(email);
+  await button(page, "Send verification link").click();
+  await expect(page.locator("h1")).toHaveText("Check your email");
+  await page.goto(mail.at(-1).url);
+  await field(page, "New password").fill(password);
+  await field(page, "Confirm password").fill(password);
+  await button(page, "Verify and sign in").click();
+  await expect(page.locator("h1")).toHaveText("Demo customer");
+  await page.goto(base + "/product/976");
+  await page.locator(".detailButtons .primary").click();
+  await expect(page.locator("header .basket")).toHaveText("1");
+  await page.locator(".detailButtons .saveProduct").click();
+  await page.locator("header .account").click();
+  await page.getByRole("link", { name: "My activity" }).click();
+  await expect(page.locator(".activity")).toContainText("Item added");
+  await expect(page.locator(".activity")).toContainText("Saved items changed");
+  await page.goto(base + "/sell");
+  await field(page, "Product name").fill("Test listing");
+  await field(page, "Asking price (₹)").fill("3200");
+  await field(page, "Description").fill("Lightly used");
+  await button(page, "Publish listing").click();
+  await button(page, "Mark sold").click();
+  await expect(page.locator("#market")).toContainText("Sold");
+  await page.goto(base + "/rentals?tab=list");
+  await field(page, "Console name").fill("Test console");
+  await field(page, "City or area").fill("Pune");
+  await field(page, "Sample phone number").fill("0000000000");
+  await button(page, "List my console").click();
+  await page.locator(".tiles article").first().getByRole("button").click();
+  await field(page, "Preferred date").fill("2099-05-10");
+  await field(page, "Sample phone number").fill("0000000000");
+  await button(page, "Request rental · ₹500").click();
+  await button(page, "Done").click();
+  await page.goto(base + "/account");
+  await button(page, "Sign out").click();
+  await expect(page.locator("header .basket")).toHaveText("");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(base + "/history?tab=requests");
+  await button(page, "Allow preferences").click();
+  await field(page, "Email address").fill(email);
+  await field(page, "Password").fill(password);
+  await button(page, "Sign in").click();
+  await expect(page.locator(".activity")).toContainText("Test console");
+  await expect(page.locator(".activity")).toContainText("₹500");
+  await expect(page.locator("header .basket")).toHaveText("1");
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.getByRole("link", { name: "Listed rentals" }).click();
+  await expect(page.locator(".activity")).toContainText("Pune");
+  await page.getByRole("link", { name: "Listing history" }).click();
+  await expect(page.locator(".activity")).toContainText("Resale listing sold");
+  await page.getByRole("link", { name: "Cart history" }).click();
+  await expect(page.locator(".activity")).toContainText("PlayStation");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+});
+
+test("catalog prices, stock limits and unavailable cart items follow MySQL", async ({
+  page,
+}) => {
+  const id = "s1245620";
+  const product = catalog.find((p) => p.id === id);
+  const stock = async (delta) =>
+    db.transaction((tx) => changeStock(tx, id, delta));
+  const original = (
+    await db.one("SELECT available FROM inventory WHERE product_id=?", id)
+  ).available;
+  try {
+    await db.run("UPDATE products SET price=2750 WHERE id=?", id);
+    await stock(1 - original);
+    await page.goto(base + "/product/" + id);
+    await expect(page.locator(".detailPrice")).toHaveText("₹2,750");
+    await expect(page.locator("main")).toContainText("1 in stock");
+    const add = page.locator(".detailButtons .primary");
+    await add.click();
+    await expect(add).toBeDisabled();
+    await button(page, "Shopping cart, 1 items").click();
+    await expect(button(page, "Increase Elden Ring")).toBeDisabled();
+    await expect(page.locator("dialog")).toContainText("₹2,750");
+    await stock(-1);
+    await page.reload();
+    await expect(page.locator(".detailButtons .primary")).toHaveText(
+      "Out of stock",
+    );
+    await expect(add).toBeDisabled();
+    await button(page, "Shopping cart, 1 items").click();
+    await expect(page.locator("dialog")).toContainText(
+      "Adjust unavailable quantities",
+    );
+    await expect(page.locator("dialog a.primary")).toHaveCount(0);
+  } finally {
+    const current = (
+      await db.one("SELECT available FROM inventory WHERE product_id=?", id)
+    ).available;
+    if (current !== original) await stock(original - current);
+    await db.run("UPDATE products SET price=? WHERE id=?", product.price, id);
+  }
+});
+
+test("smooth page, drawer and shelf scrolling respects reduced motion", async ({
+  page,
+}) => {
+  const root = page.locator("html");
+  const rail = page.locator(".rail").first();
+  await expect(root).toHaveCSS("scroll-behavior", "auto");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(root).toHaveCSS("scroll-behavior", "smooth");
+  await expect(rail).toHaveCSS("scroll-behavior", "smooth");
+  await button(page, "Search catalog").click();
+  await expect(page.locator(".searchResults")).toHaveCSS(
+    "scroll-behavior",
+    "smooth",
+  );
+  await expect(page.locator("dialog")).toHaveCSS("scroll-behavior", "smooth");
+  await page.keyboard.press("Escape");
+  await page.mouse.move(580, 360);
+  await page.mouse.wheel(0, 120);
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  // A new jump must take precedence over an in-progress wheel animation.
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  const top = button(page, "Back to top");
+  await expect(top).toBeVisible();
+  await top.click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(page.locator("main")).toBeFocused();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 780 });
+  await expect(root).toHaveCSS("scroll-behavior", "auto");
+  await expect(rail).toHaveCSS("scroll-behavior", "auto");
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await top.click();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(top).toBeHidden();
+});
+
+test("wheel steps flow together, scroll independently in search and yield to keyboard input", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(page.locator("html")).toHaveCSS("scroll-behavior", "smooth");
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const burst = await page.evaluate(async () => {
+    const main = document.querySelector("main");
+    const frame = () =>
+      new Promise((resolve) => requestAnimationFrame(resolve));
+    const roll = (deltaY) =>
+      main.dispatchEvent(
+        new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY }),
+      );
+    // Media query change listeners run at the next rendering opportunity.
+    await frame();
+    await frame();
+    const intercepted = !roll(100);
+    await frame();
+    await frame();
+    roll(125);
+    roll(120);
+    const samples = [window.scrollY];
+    while (samples.length < 90 && samples.at(-1) < 345) {
+      await frame();
+      samples.push(window.scrollY);
+    }
+    return { intercepted, samples };
+  });
+  expect(burst.intercepted).toBe(true);
+  expect(burst.samples.some((value) => value > 0 && value < 345)).toBe(true);
+  expect(burst.samples).toEqual([...burst.samples].sort((a, b) => a - b));
+  await expect.poll(scrollY).toBe(345);
+
+  // A locator click scrolls the sticky header into view before clicking.
+  // Open search directly so we can verify that the underlying page stays put.
+  await page.keyboard.press("Control+k");
+  const results = page.locator(".searchResults");
+  await results.evaluate((el) =>
+    el.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true }),
+    ),
+  );
+  await expect.poll(() => results.evaluate((el) => el.scrollTop)).toBe(120);
+  expect(await scrollY()).toBe(345);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("PageDown");
+  await expect.poll(scrollY).toBeGreaterThan(345);
+
+  const native = await page.evaluate(() => {
+    const main = document.querySelector("main");
+    return [
+      { deltaY: 120, ctrlKey: true },
+      { deltaY: 6.5 },
+      { deltaY: 100 },
+      { deltaX: 120 },
+    ].map((event) =>
+      main.dispatchEvent(
+        new WheelEvent("wheel", { bubbles: true, cancelable: true, ...event }),
+      ),
+    );
+  });
+  expect(native).toEqual([true, true, true, true]);
+});
+
+test("touch scrolling stays native on mobile pages and product shelves", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName !== "chromium",
+    "Touch input is emulated with Chromium's device protocol.",
+  );
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const device = await page.context().newCDPSession(page);
+  await device.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  async function swipe(x, y, dx, dy) {
+    const point = (type, t) =>
+      device.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints:
+          type === "touchEnd" ? [] : [{ x: x + dx * t, y: y + dy * t }],
+      });
+    await point("touchStart", 0);
+    for (let i = 1; i <= 8; i++) await point("touchMove", i / 8);
+    await point("touchEnd", 1);
+  }
+  const rail = page.locator(".rail").first();
+  await rail.evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  const box = await rail.boundingBox();
+  await swipe(320, box.y + box.height / 2, -220, 0);
+  await expect
+    .poll(() => rail.evaluate((el) => el.scrollLeft))
+    .toBeGreaterThan(10);
+  const y = await page.evaluate(() => window.scrollY);
+  await swipe(230, 640, 0, -310);
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(y + 70);
+  await device.detach();
 });

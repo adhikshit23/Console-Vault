@@ -9,6 +9,8 @@ import { records, write } from "../utils/storage";
 import Field from "../components/Field";
 import Dialog from "../components/Dialog";
 import { DetailView, Facts } from "../components/DetailView";
+import MarketData from "../components/MarketData";
+import { request } from "../utils/api";
 import NotFound from "./NotFound";
 
 const types = ["PS5", "PS4", "Xbox", "Switch", "PC", "Other"];
@@ -49,13 +51,23 @@ const phone = {
   autoComplete: "off",
 };
 function Listing({ save, name }) {
-  function submit(event) {
+  const [pending, busy] = useState(false),
+    [error, setError] = useState("");
+  async function submit(event) {
     event.preventDefault();
     const row = Object.fromEntries(new FormData(event.currentTarget));
     for (const key in row) row[key] = row[key].trim();
     for (const [k] of amounts) row[k] = Number(row[k]);
     delete row.phone;
-    save({ ...row, id: crypto.randomUUID() });
+    if (pending) return;
+    busy(true);
+    try {
+      await save({ ...row, id: crypto.randomUUID() });
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      busy(false);
+    }
   }
   return (
     <form className="glass panel stack" onSubmit={submit}>
@@ -100,7 +112,10 @@ function Listing({ save, name }) {
         required={false}
         maxLength={400}
       />
-      <button className="primary">List my console</button>
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" disabled={pending}>
+        {pending ? "Saving…" : "List my console"}
+      </button>
     </form>
   );
 }
@@ -133,6 +148,8 @@ function Stepper({ label, value, onChange, min, max }) {
   );
 }
 function Booking({ item, close, save, name }) {
+  const [pending, busy] = useState(false),
+    [error, setError] = useState("");
   const [hours, h] = useState(item.minHours),
     [extra, x] = useState(0),
     [date, setDate] = useState("");
@@ -142,18 +159,27 @@ function Booking({ item, close, save, name }) {
   const minDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 10);
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault();
+    if (pending) return;
+    busy(true);
     const renterDate = new FormData(e.currentTarget).get("date");
-    save({
-      id: crypto.randomUUID(),
-      consoleName: item.consoleName,
-      hours,
-      extraControllers: extra,
-      total: subtotal + addons,
-      renterDate,
-    });
-    setDate(renterDate);
+    try {
+      await save({
+        listingId: item.id,
+        id: crypto.randomUUID(),
+        consoleName: item.consoleName,
+        hours,
+        extraControllers: extra,
+        total: subtotal + addons,
+        renterDate,
+      });
+      setDate(renterDate);
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      busy(false);
+    }
   }
   return (
     <Dialog title={item.consoleName} close={close}>
@@ -200,7 +226,8 @@ function Booking({ item, close, save, name }) {
             {rupees(subtotal)} rental + {rupees(addons)} controllers. Separate
             deposit of {rupees(item.deposit)}.
           </small>
-          <button className="primary">
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={pending}>
             Request rental · {rupees(subtotal + addons)}
           </button>
         </form>
@@ -209,24 +236,34 @@ function Booking({ item, close, save, name }) {
   );
 }
 export default function Rentals() {
+  return <MarketData view={RentalPage} />;
+}
+function RentalPage({ accountId, market }) {
   const [params, set] = useSearchParams();
   const { id } = useParams();
   const list = params.get("tab") === "list";
-  const [items, setItems] = useState(() =>
-    records(listed, validListing).map(({ ownerPhone, ...item }) => item),
+  const [items, setItems] = useState(
+    () =>
+      market?.rentals ??
+      records(listed, validListing).map(({ ownerPhone, ...item }) => item),
   );
-  const [bookings, setBookings] = useState(() =>
-    records(requested, validBooking).map(
-      ({ id, consoleName, hours, extraControllers, total, renterDate }) => ({
-        id,
-        consoleName,
-        hours,
-        extraControllers,
-        total,
-        renterDate,
-      }),
-    ),
+  const [bookings, setBookings] = useState(
+    () =>
+      market?.requests ??
+      records(requested, validBooking).map(
+        ({ id, consoleName, hours, extraControllers, total, renterDate }) => ({
+          id,
+          consoleName,
+          hours,
+          extraControllers,
+          total,
+          renterDate,
+        }),
+      ),
   );
+  const [remove, askRemove] = useState(null),
+    [removing, setRemoving] = useState(false),
+    [removalError, setRemovalError] = useState("");
   const [active, select] = useState(null),
     [type, setType] = useState("All"),
     [city, setCity] = useState("");
@@ -240,7 +277,7 @@ export default function Rentals() {
   );
   function persist(key, next, change) {
     change(next);
-    if (!write(key, next))
+    if (!accountId && !write(key, next))
       showMessage(
         "Storage unavailable. Changes will only last on this page.",
         "error",
@@ -251,7 +288,19 @@ export default function Rentals() {
     <Booking
       item={active}
       name={user?.name}
-      save={(row) => persist(requested, [row, ...bookings], setBookings)}
+      save={async (row) => {
+        const { listingId, hours, extraControllers, renterDate } = row;
+        const saved = accountId
+          ? await request("requests", {
+              accountId,
+              listingId,
+              hours,
+              extraControllers,
+              renterDate,
+            })
+          : row;
+        persist(requested, [saved, ...bookings], setBookings);
+      }}
       close={() => select(null)}
     />
   );
@@ -316,7 +365,12 @@ export default function Rentals() {
         {model && (
           <Link to={productPath(model)}>View this model in the store</Link>
         )}
-        <small>Demo requests stay on this device. No payment is taken.</small>
+        <small>
+          {accountId
+            ? "Demo requests are saved in your account."
+            : "Guest requests stay on this device."}{" "}
+          No payment is taken.
+        </small>
         {booking}
       </DetailView>
     );
@@ -326,8 +380,20 @@ export default function Rentals() {
       <div>
         <h1>Console rentals</h1>
         <p>
-          Explore hourly rates or list your own. This demo saves activity in
-          this browser. Use sample details.
+          Explore hourly rates or list your own.{" "}
+          {accountId ? (
+            <>
+              Saved to your account.{" "}
+              <Link to="/history?tab=requests">Request history</Link>
+            </>
+          ) : (
+            <>
+              Guest activity stays in this browser.{" "}
+              <Link to="/login">Sign in</Link> first to save requests and
+              listings to your account.
+            </>
+          )}{" "}
+          Use sample details.
         </p>
       </div>
       <div className="row">
@@ -341,8 +407,16 @@ export default function Rentals() {
       {list ? (
         <Listing
           name={user?.name}
-          save={(row) => {
-            persist(listed, [row, ...items], setItems);
+          save={async (row) => {
+            const saved = accountId
+              ? await request("listings", {
+                  accountId,
+                  kind: "rental",
+                  action: "created",
+                  item: row,
+                })
+              : row;
+            persist(listed, [saved, ...items], setItems);
             setType("All");
             setCity("");
             set({});
@@ -421,13 +495,23 @@ export default function Rentals() {
           <h2>My listings ({items.length})</h2>
           {!items.length && <p>No consoles listed yet.</p>}
           {items.map((i) => (
-            <p key={i.id}>
+            <div key={i.id} className="between">
               <Link to={"/rentals/" + encodeURIComponent(i.id)}>
                 {i.consoleName}
               </Link>{" "}
               · {i.city} · {rupees(i.hourlyRate)}/h
-            </p>
+              <button
+                className="plain"
+                onClick={() => {
+                  setRemovalError("");
+                  askRemove(i);
+                }}
+              >
+                Remove listing
+              </button>
+            </div>
           ))}
+          {accountId && <Link to="/history?tab=listings">Listing history</Link>}
         </div>
         <div className="stack">
           <h2>My requests ({bookings.length})</h2>
@@ -440,6 +524,43 @@ export default function Rentals() {
           ))}
         </div>
       </section>
+      {remove && (
+        <Dialog title="Remove rental?" close={() => askRemove(null)}>
+          <p>
+            Remove {remove.consoleName} from your rentals? Previous requests
+            will stay in your history.
+          </p>
+          {removalError && <p role="alert">{removalError}</p>}
+          <button
+            className="danger"
+            disabled={removing}
+            onClick={async () => {
+              setRemoving(true);
+              try {
+                if (accountId)
+                  await request("listings", {
+                    accountId,
+                    kind: "rental",
+                    action: "deleted",
+                    id: remove.id,
+                  });
+                const remaining = items.filter((i) => i.id !== remove.id);
+                if (!accountId && !write(listed, remaining))
+                  throw Error("Could not update this browser’s listings.");
+                setItems(remaining);
+                askRemove(null);
+                showMessage("Rental removed.");
+              } catch (error) {
+                setRemovalError(error.message);
+              } finally {
+                setRemoving(false);
+              }
+            }}
+          >
+            Remove rental
+          </button>
+        </Dialog>
+      )}
       {booking}
     </div>
   );

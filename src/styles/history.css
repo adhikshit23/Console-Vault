@@ -1,0 +1,45 @@
+.historyTabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 8px 0;
+}
+.historyTabs .button {
+  padding: 12px 8px;
+  gap: 7px;
+}
+.activity article {
+  padding: clamp(16px, 3vw, 26px);
+  gap: 12px;
+  animation: appear var(--ease);
+}
+.activity article > small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.activity small svg {
+  width: 16px;
+  height: 16px;
+}
+.activity h3 a {
+  font-weight: inherit;
+}
+.activity a {
+  text-underline-offset: 3px;
+}
+@media (max-width: 860px) {
+  .historyTabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 400px) {
+  .historyTabs .button {
+    font-size: 13px;
+    gap: 4px;
+    padding: 8px 3px;
+  }
+  .historyTabs svg {
+    width: 16px;
+  }
+}
