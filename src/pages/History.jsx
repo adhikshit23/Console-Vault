@@ -29,7 +29,7 @@ const titles = {
   toggleSaved: "Saved items changed",
   moveToCart: "Moved to cart",
   clearCart: "Cart cleared",
-  checkout: "Order placed",
+  checkout: "Order saved",
 };
 const date = new Intl.DateTimeFormat("en-IN", {
   dateStyle: "medium",
@@ -162,7 +162,7 @@ function Activity({ tab }) {
                 <strong>{rupees(row.total)}</strong>
               </div>
               <p>
-                {row.status} for {row.renterDate} · {row.hours} h ·{" "}
+                Preferred date · {row.renterDate} · {row.hours} h ·{" "}
                 {row.extraControllers} extra controllers
               </p>
               <small>Separate deposit of {rupees(row.deposit)}</small>

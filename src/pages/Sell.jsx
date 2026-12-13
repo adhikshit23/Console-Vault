@@ -205,17 +205,16 @@ function SellPage({ accountId, market }) {
         <p>
           {accountId ? (
             <>
-              Your listings are saved to your account.{" "}
+              Manage your listings and track price changes in your account.{" "}
               <Link to="/history?tab=listings">Listing history</Link>
             </>
           ) : (
             <>
-              Guest listings stay in this browser.{" "}
-              <Link to="/login">Sign in</Link> before listing to save activity
-              to your account.
+              Listings you create as a guest stay in this browser.{" "}
+              <Link to="/login">Sign in</Link> to access your listings on other
+              devices.
             </>
-          )}{" "}
-          Sales are simulated.
+          )}
         </p>
       </div>
       <div className="pair alignStart">

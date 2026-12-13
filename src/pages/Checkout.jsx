@@ -8,13 +8,8 @@ import { useAuth } from "../context/AuthContext";
 import { rupees, productPath } from "../utils/product";
 import Field from "../components/Field";
 import Dialog from "../components/Dialog";
+import { paymentMethods } from "../data/paymentMethods";
 const AddressMap = lazy(() => import("../components/AddressMap"));
-const options = {
-  upi: "UPI",
-  card: "Credit or debit card",
-  netbanking: "Net banking",
-  cod: "Cash on delivery",
-};
 export default function Checkout() {
   const { user } = useAuth(),
     navigate = useNavigate();
@@ -50,12 +45,12 @@ export default function Checkout() {
     if (blocked || pending) return;
     setError("");
     const data = new FormData(event.currentTarget);
-    if (address.trim().length < 10 || data.get("name").trim() === "")
+    if (!data.get("name").trim()) return setError("Enter your name.");
+    if (address && address.trim().length < 10)
       return setError(
-        "Enter a name and a sample address of at least ten characters.",
+        "Enter at least 10 characters for the address or leave it blank.",
       );
-    if (method === "cod") place();
-    else show(true);
+    show(true);
   }
   if (!items.length)
     return (
@@ -88,8 +83,7 @@ export default function Checkout() {
       <h1>Checkout</h1>
       <div className="pair alignStart">
         <form onSubmit={submit} className="glass panel stack">
-          <h2>Delivery details</h2>
-          <small>Use a sample address. These fields stay on this device.</small>
+          <h2>Order details</h2>
           <Field
             label="Name"
             name="name"
@@ -106,6 +100,8 @@ export default function Checkout() {
           <Field
             label="Address"
             name="address"
+            required={false}
+            hint="Optional. Your address stays on this device."
             type="textarea"
             autoComplete="off"
             value={address}
@@ -132,8 +128,8 @@ export default function Checkout() {
             </Suspense>
           )}
           <fieldset className="stack">
-            <legend>Payment method</legend>
-            {Object.entries(options).map(([id, label]) => (
+            <legend>Preferred payment method</legend>
+            {Object.entries(paymentMethods).map(([id, label]) => (
               <label className="choice row" key={id}>
                 <input
                   type="radio"
@@ -148,11 +144,7 @@ export default function Checkout() {
           {error && !dialog && <p role="alert">{error}</p>}
           {!dialog && warning}
           <button className="primary" disabled={pending || blocked}>
-            {pending
-              ? "Placing order…"
-              : method === "cod"
-                ? "Place demo order"
-                : "Continue to payment"}
+            {pending ? "Saving…" : "Review order"}
           </button>
         </form>
         <aside className="glass panel stack">
@@ -169,12 +161,12 @@ export default function Checkout() {
             <h3>Total</h3>
             <h3>{rupees(total)}</h3>
           </div>
-          <p>Demo only. No money changes hands and no shipment will be made.</p>
+          <p>You can review your order before saving it.</p>
         </aside>
       </div>
       {dialog && (
         <Dialog
-          title="Demo payment"
+          title="Review your order"
           close={() => {
             if (!pending) {
               show(false);
@@ -182,10 +174,23 @@ export default function Checkout() {
             }
           }}
         >
-          <h3>
-            {options[method]} · {rupees(total)}
-          </h3>
-          <p>Simulate the outcome without entering payment details.</p>
+          {items.map((item) => (
+            <div className="between line" key={item.id}>
+              <span>
+                {item.title} × {item.qty}
+              </span>
+              <strong>{rupees(item.price * item.qty)}</strong>
+            </div>
+          ))}
+          <div className="between">
+            <h3>Total</h3>
+            <h3>{rupees(total)}</h3>
+          </div>
+          <p>Payment preference · {paymentMethods[method]}</p>
+          <small>
+            Saving moves these items from your cart to My orders. You won’t be
+            charged and no delivery will be scheduled.
+          </small>
           {error && <p role="alert">{error}</p>}
           {warning}
           <button
@@ -193,17 +198,16 @@ export default function Checkout() {
             disabled={pending || blocked}
             onClick={place}
           >
-            {pending ? "Saving…" : "Simulate successful payment"}
+            {pending ? "Saving…" : "Save order"}
           </button>
           <button
             disabled={pending}
-            onClick={() =>
-              setError(
-                "Demo payment failed. Your cart is unchanged. Try again or close this window.",
-              )
-            }
+            onClick={() => {
+              show(false);
+              setError("");
+            }}
           >
-            Simulate failed payment
+            Back to checkout
           </button>
         </Dialog>
       )}

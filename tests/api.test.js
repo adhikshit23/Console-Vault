@@ -457,9 +457,19 @@ test("MySQL catalog preserves stock and prices, prevents stale checkout and reco
   await seedCatalog(db);
   const saved = (await api("orders?id=" + id, null, cookie)).orders[0];
   assert.equal(saved.total, 50000);
+  assert.equal(saved.status, "Order saved");
+  await db.run(
+    "UPDATE orders SET status=? WHERE id=?",
+    "Simulated payment",
+    id,
+  );
+  assert.equal(
+    (await api("orders?id=" + id, null, cookie)).orders[0].status,
+    "Order saved",
+  );
   assert.deepEqual(
     saved.events.map((e) => e.event),
-    ["placed", "simulated_payment"],
+    ["placed"],
   );
   assert.equal(
     (await api("history?kind=cart", null, cookie)).events[1].snapshot.items[0]

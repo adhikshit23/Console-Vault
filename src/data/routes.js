@@ -75,7 +75,7 @@ export function meta(path) {
       : "ConsoleVault | Games, consoles and rentals",
     description: slug
       ? name +
-        " at ConsoleVault. Explore the gaming marketplace, browse gear and manage your demo purchases."
+        " at ConsoleVault. Browse games and gear, compare prices and manage your orders."
       : "Browse games, pre-owned consoles, accessories and PC components, compare rental rates and list your gear at ConsoleVault.",
   };
 }

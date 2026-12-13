@@ -1,23 +1,16 @@
+import { Link } from "react-router-dom";
+
 export default function Refund() {
   return (
     <>
       <p>
-        This is the original sample policy for the marketplace project. Demo
-        orders have no financial value. No shipments, refunds or rental
-        exchanges take place.
+        Saving an order or rental request does not collect a payment or schedule
+        a delivery. There is no charge to reverse for a saved order.
       </p>
       <p>
-        <strong>Last Updated:</strong> September 2026
-      </p>
-      <p>
-        Welcome to <strong>ConsoleVault</strong>. We deal in pre-owned PC
-        components, gaming consoles, and console hardware. We also provide a
-        marketplace service where users can list their consoles, such as PS5s,
-        for other users to use for an agreed period in exchange for a payment.
-      </p>
-      <p>
-        This Refund &amp; Cancellation Policy explains when refunds,
-        cancellations, and returns may be available.
+        The following policy applies to completed purchases and paid rentals.
+        For help with an order, include your order number when you{" "}
+        <Link to="/contact">contact support</Link>.
       </p>
 
       <h2>1. Pre-Owned Products</h2>
@@ -120,9 +113,8 @@ export default function Refund() {
 
       <h2>7. Console Listing / Usage Service</h2>
       <p>
-        ConsoleVault also allows users to list consoles, such as PS5s, so that
-        another user can obtain temporary use of the console for an agreed
-        period in exchange for an agreed payment.
+        A rental listing describes the console, hourly rate, included
+        accessories and handover options.
       </p>
       <p>The exact terms of each arrangement, including:</p>
       <ul>

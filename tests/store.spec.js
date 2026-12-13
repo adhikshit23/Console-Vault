@@ -115,12 +115,20 @@ test("signup, verification, checkout, orders, profile, password, reset, deletion
   await button(page, "Shopping cart, 1 items").click();
   await page.locator("dialog a.primary").click();
   await field(page, "Address").fill("Sample street number 12");
-  await button(page, "Continue to payment").click();
-  await button(page, "Simulate failed payment").click();
-  await expect(page.locator("dialog")).toContainText("failed");
-  await button(page, "Simulate successful payment").click();
-  await expect(page.locator("main")).toContainText("Demo order recorded");
-  await expect(page.locator("main")).toContainText("Demo payment completed");
+  await button(page, "Review order").click();
+  await expect(page.locator("dialog")).toContainText(
+    "Payment preference · UPI",
+  );
+  await button(page, "Back to checkout").click();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("textbox", { name: "Address", exact: true }),
+  ).toHaveValue("Sample street number 12");
+  await button(page, "Review order").click();
+  await button(page, "Save order").click();
+  await expect(page.locator("main")).toContainText("Order saved · UPI");
+  await expect(page.locator("main")).toContainText("No payment was collected");
+  await expect(page.locator("main")).not.toContainText(/demo|simulated/i);
   expect(
     (
       await db.one(
@@ -235,7 +243,6 @@ test("contact, listing and rental request", async ({ page }) => {
   await field(page, "Console name").fill("<b>Sample</b>");
   await field(page, "City or area").fill("Demo city");
   await field(page, "Display name").fill("Owner");
-  await field(page, "Sample phone number").fill("0000000000");
   await button(page, "List my console").click();
   await expect(page.locator(".tiles article").first().locator("h2")).toHaveText(
     "<b>Sample</b>",
@@ -244,13 +251,11 @@ test("contact, listing and rental request", async ({ page }) => {
   await expect(page.locator("h1")).toHaveText("<b>Sample</b>");
   await button(page, "Previous photo").click();
   await expect(count).toHaveText("2 / 2");
-  await button(page, "Rent this console").click();
+  await button(page, "Plan rental").click();
   await button(page, "Increase Hours").click();
   await button(page, "Increase Extra controllers").click();
   await field(page, "Preferred date").fill("2035-09-30");
-  await field(page, "Display name").fill("Sample renter");
-  await field(page, "Sample phone number").fill("0000000000");
-  await button(page, "Request rental · ₹850").click();
+  await button(page, "Save request · ₹850").click();
   await button(page, "Done").click();
   await page
     .getByRole("navigation", { name: "Breadcrumb" })
@@ -275,6 +280,13 @@ test("public routes, mobile widths, assets, sitemap and HTTP errors", async ({
     expect(response.status(), path).toBe(200);
     await expect(page.locator("h1")).toHaveCount(1);
     await expect(page.locator("main")).not.toContainText("We couldn’t open");
+    await expect(page.locator("body")).not.toContainText(
+      /\b(demo|simulated|sample|prototype|student-built)\b/i,
+    );
+    await expect(page.locator("meta[name=description]")).not.toHaveAttribute(
+      "content",
+      /\bdemo\b/i,
+    );
     for (const width of [320, 390, 768, 1100, 1440]) {
       await page.setViewportSize({ width, height: 850 });
       const overflow = await page.evaluate(
@@ -389,10 +401,13 @@ test("mobile consent, empty results, keyboard behavior and checkout return", asy
   await expect(page.locator("header .account span")).toHaveText("Mobile test");
   await field(page, "Address").fill("Test address 123");
   await field(page, "Cash on delivery").check();
-  await button(page, "Place demo order").click();
-  await expect(page.locator("main")).toContainText("Pay on delivery (demo)");
+  await button(page, "Review order").click();
+  await button(page, "Save order").click();
+  await expect(page.locator("main")).toContainText(
+    "Order saved · Cash on delivery",
+  );
   await expect(page.locator("main")).toContainText("Cash on delivery selected");
-  await expect(page.locator("main")).toContainText("Demo order recorded");
+  await expect(page.locator("main")).toContainText("No payment was collected");
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
@@ -560,12 +575,10 @@ test("signed-in activity follows the account after clearing browser storage", as
   await page.goto(base + "/rentals?tab=list");
   await field(page, "Console name").fill("Test console");
   await field(page, "City or area").fill("Pune");
-  await field(page, "Sample phone number").fill("0000000000");
   await button(page, "List my console").click();
   await page.locator(".tiles article").first().getByRole("button").click();
   await field(page, "Preferred date").fill("2099-05-10");
-  await field(page, "Sample phone number").fill("0000000000");
-  await button(page, "Request rental · ₹500").click();
+  await button(page, "Save request · ₹500").click();
   await button(page, "Done").click();
   await page.goto(base + "/account");
   await button(page, "Sign out").click();

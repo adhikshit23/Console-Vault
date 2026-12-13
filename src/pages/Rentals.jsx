@@ -44,14 +44,6 @@ const validListing = (item) =>
 const validBooking = (item) =>
   strings(item, ["consoleName", "renterDate"]) &&
   [item.total, item.hours, item.extraControllers].every(Number.isSafeInteger);
-const phone = {
-  type: "tel",
-  label: "Sample phone number",
-  pattern: "(?:[+]91[ ]?)?[0-9]{10}",
-  title: "Use ten digits with an optional +91 prefix.",
-  placeholder: "0000000000",
-  autoComplete: "off",
-};
 function Listing({ save, name }) {
   const [images, setImages] = useState([]),
     [uploading, setUploading] = useState(false);
@@ -62,7 +54,6 @@ function Listing({ save, name }) {
     const row = Object.fromEntries(new FormData(event.currentTarget));
     for (const key in row) row[key] = row[key].trim();
     for (const [k] of amounts) row[k] = Number(row[k]);
-    delete row.phone;
     row.images = images;
     if (pending || uploading) return;
     busy(true);
@@ -108,7 +99,6 @@ function Listing({ save, name }) {
           defaultValue={name}
           maxLength={70}
         />
-        <Field name="phone" {...phone} />
       </div>
       <PhotoEditor
         images={images}
@@ -159,7 +149,7 @@ function Stepper({ label, value, onChange, min, max }) {
     </div>
   );
 }
-function Booking({ item, close, save, name }) {
+function Booking({ item, close, save }) {
   const [pending, busy] = useState(false),
     [error, setError] = useState("");
   const [hours, h] = useState(item.minHours),
@@ -197,12 +187,12 @@ function Booking({ item, close, save, name }) {
     <Dialog title={item.consoleName} close={close}>
       {date ? (
         <div className="stack" role="status">
-          <h3>Demo request saved</h3>
+          <h3>Rental request saved</h3>
           <p>
             {date} · {hours} h · {extra} extra controllers ·{" "}
             {rupees(subtotal + addons)} plus {rupees(item.deposit)} deposit
           </p>
-          <p>No message was sent to {item.ownerName}.</p>
+          <p>You can review the details in My requests.</p>
           <button onClick={close}>Done</button>
         </div>
       ) : (
@@ -226,21 +216,15 @@ function Booking({ item, close, save, name }) {
             min={0}
             max={12}
           />
-          <Field
-            label="Display name"
-            name="name"
-            defaultValue={name}
-            maxLength={70}
-          />
-          <Field name="phone" {...phone} />
           <Field label="Preferred date" name="date" type="date" min={minDate} />
           <small>
             {rupees(subtotal)} rental + {rupees(addons)} controllers. Separate
-            deposit of {rupees(item.deposit)}.
+            deposit of {rupees(item.deposit)}. Saving a request won’t reserve
+            the console or notify the owner.
           </small>
           {error && <p role="alert">{error}</p>}
           <button className="primary" disabled={pending}>
-            Request rental · {rupees(subtotal + addons)}
+            Save request · {rupees(subtotal + addons)}
           </button>
         </form>
       )}
@@ -292,12 +276,11 @@ function RentalPage({ accountId, market }) {
         "Could not save to this browser. Free some storage or sign in.",
       );
     change(next);
-    showMessage(key === listed ? "Console listed" : "Demo request saved");
+    showMessage(key === listed ? "Console listed" : "Rental request saved");
   }
   const booking = active && (
     <Booking
       item={active}
-      name={user?.name}
       save={async (row) => {
         const { listingId, hours, extraControllers, renterDate } = row;
         const saved = accountId
@@ -367,12 +350,12 @@ function RentalPage({ accountId, market }) {
           </small>
         </div>
         <button className="primary" onClick={() => select(item)}>
-          <Gamepad2 /> Rent this console
+          <Gamepad2 /> Plan rental
         </button>
 
         <small>
           {accountId
-            ? "Demo requests are saved in your account."
+            ? "View saved requests in My activity."
             : "Guest requests stay on this device."}{" "}
           No payment is taken.
         </small>
@@ -385,10 +368,10 @@ function RentalPage({ accountId, market }) {
       <div>
         <h1>Console rentals</h1>
         <p>
-          Explore hourly rates or list your own.{" "}
+          Compare hourly rates or list your console.{" "}
           {accountId ? (
             <>
-              Saved to your account.{" "}
+              Your listings and requests sync across devices.{" "}
               <Link to="/history?tab=requests">Request history</Link>
             </>
           ) : (
@@ -397,8 +380,7 @@ function RentalPage({ accountId, market }) {
               <Link to="/login">Sign in</Link> first to save requests and
               listings to your account.
             </>
-          )}{" "}
-          Use sample details.
+          )}
         </p>
       </div>
       <div className="row">

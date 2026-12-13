@@ -291,7 +291,7 @@ function AccessForm() {
             Links expire after 30 minutes.
           </p>
           {devMail && (
-            <p>Local demo mail appears in the terminal running the server.</p>
+            <p>Check the local server console for your email link.</p>
           )}
           <button onClick={() => setSent(false)}>Request another link</button>
         </>

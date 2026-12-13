@@ -212,10 +212,10 @@ export default function Home() {
       <section className="pair promos reveal">
         <article className="glass panel stack">
           <Timer />
-          <h2>Rent a console</h2>
+          <h2>Console rentals</h2>
           <p>
-            Find a PS5, Xbox or Switch by the hour. Check your city, pick a time
-            and add controllers.
+            Choose a console, compare hourly rates and see how extra controllers
+            affect the total.
           </p>
           <div className="row">
             <Link className="button primary" to="/rentals">
@@ -230,8 +230,8 @@ export default function Home() {
           <Tag />
           <h2>Sell your gear</h2>
           <p>
-            Compare sample prices, get an estimate for your gear and manage your
-            listings.
+            Get a resale estimate, choose your asking price and add up to six
+            photos.
           </p>
           <Link className="button" to="/sell">
             Get an estimate <ArrowRight />

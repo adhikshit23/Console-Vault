@@ -11,8 +11,8 @@ import {
   Pause,
   Play,
   Repeat2,
-  RotateCcw,
-  Truck,
+  Heart,
+  ShoppingBag,
 } from "lucide-react";
 import { ThemeButton } from "./Layout";
 import { useUI } from "../context/UIContext";
@@ -23,26 +23,26 @@ import "../styles/access.css";
 const features = [
   [
     Repeat2,
-    "Trade in",
+    "Sell your gear",
     "Estimate the value of a game or console, then set your asking price.",
     "/sell",
   ],
   [
-    Truck,
-    "Free shipping",
-    "See how delivery and cash on delivery work in the demo checkout.",
-    "/shipping",
+    Heart,
+    "Save favourites",
+    "Tap the heart on a game or accessory to find it later in Saved.",
+    "/games",
   ],
   [
-    RotateCcw,
-    "Easy returns",
-    "Read the sample return policy for pre-owned games and gear.",
-    "/refund",
+    ShoppingBag,
+    "Order history",
+    "Find your order number, check item prices and review past orders.",
+    "/orders",
   ],
   [
     Gamepad2,
-    "Rent & earn",
-    "Compare hourly rates nearby or list a console of your own.",
+    "Console rentals",
+    "Set an hourly rate, add photos and choose pickup or delivery.",
     "/rentals",
   ],
 ];
@@ -56,8 +56,8 @@ const questions = [
     "Choose Sell, enter a few details and compare the price guide. Sign in before listing to keep the history in your account. You can edit a listing or mark it sold.",
   ],
   [
-    "When will my order arrive?",
-    "The example shipping window is three to five business days. This university project simulates checkout, so no money or goods change hands.",
+    "Where can I find my orders?",
+    "Sign in and open My orders. Choose View details to see the items, total and order number.",
   ],
 ];
 
@@ -69,8 +69,8 @@ function AccessInfo() {
         <p className="eyebrow">More than a store</p>
         <h2 id="marketplaceTitle">Everything for your next game night.</h2>
         <p>
-          Buy new and pre-owned games, sell your gear or rent a console by the
-          hour. Try it all in our student marketplace demo.
+          Find games for your console, compare controllers and see what your old
+          gear could sell for.
         </p>
         <div className="accessFeatures">
           {features.map(([Icon, title, copy, path]) => (
@@ -100,10 +100,7 @@ function AccessInfo() {
         <div className="footerGrid">
           <div className="stack">
             <h2>Buy. Sell. Play On.</h2>
-            <p>
-              ConsoleVault is a gaming marketplace built by students at Chitkara
-              University.
-            </p>
+            <p>Browse games, compare consoles and keep track of your gear.</p>
             <button className="plain" onClick={() => choose(null)}>
               Cookie settings
             </button>
@@ -205,8 +202,8 @@ export default function AccessFrame({ children }) {
             <span>Game On.</span>
           </p>
           <p>
-            Explore consoles, games, PC gear and accessories, or rent a console
-            from gamers near you.
+            Find your next game, compare consoles or list the gear you no longer
+            use.
           </p>
           {["/login", "/signup"].includes(pathname) && (
             <button className="button" onClick={getStarted}>

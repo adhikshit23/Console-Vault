@@ -2,11 +2,12 @@ import { useState, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { request } from "../utils/api";
 import { rupees, productPath, byId } from "../utils/product";
+import { paymentMethods } from "../data/paymentMethods";
 const activity = {
-  recorded: "Previous order recorded",
-  placed: "Order placed",
+  recorded: "Order added to history",
+  placed: "Order saved",
   due_on_delivery: "Cash on delivery selected",
-  simulated_payment: "Demo payment completed",
+  simulated_payment: "Payment preference saved",
 };
 export default function Orders({ confirmation = false }) {
   const [params] = useSearchParams(),
@@ -46,7 +47,7 @@ export default function Orders({ confirmation = false }) {
         <p>
           {confirmation
             ? "Order not found in this account."
-            : "You haven’t placed any orders yet."}
+            : "Your saved orders will appear here."}
         </p>
       ) : (
         orders.map((order) => (
@@ -56,7 +57,7 @@ export default function Orders({ confirmation = false }) {
               <small>{new Date(order.created).toLocaleDateString()}</small>
             </div>
             <p>
-              {order.method.toUpperCase()} · {order.status}
+              {order.status} · {paymentMethods[order.method] ?? order.method}
             </p>
             {order.items.map((item) => (
               <div className="between line" key={item.id}>
@@ -90,7 +91,7 @@ export default function Orders({ confirmation = false }) {
                     ))}
                   </section>
                 )}
-                <p>Demo order recorded. No real payment or delivery.</p>
+                <p>No payment was collected. No delivery is scheduled.</p>
               </>
             ) : (
               <Link to={"/order-confirmation?id=" + order.id}>

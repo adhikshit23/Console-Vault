@@ -52,7 +52,7 @@ async function orderDetails(tx, data) {
     items,
     total,
     method,
-    status: method === "cod" ? "Pay on delivery (demo)" : "Simulated payment",
+    status: "Order saved",
   };
 }
 export async function readCart(tx, user) {
@@ -143,12 +143,8 @@ export async function insertOrder(
     order.method,
     order.status,
   );
-  const events = imported
-    ? ["recorded"]
-    : [
-        "placed",
-        order.method === "cod" ? "due_on_delivery" : "simulated_payment",
-      ];
+  const events = imported ? ["recorded"] : ["placed"];
+  if (!imported && order.method === "cod") events.push("due_on_delivery");
   for (const event of events)
     await tx.run(
       "INSERT INTO order_events(order_id,created,event) VALUES(?,?,?)",
@@ -209,7 +205,17 @@ export async function orders(db, user, id) {
     qty,
   } of rows) {
     if (!result.has(id))
-      result.set(id, { id, created, total, method, status, items: [] });
+      result.set(id, {
+        id,
+        created,
+        total,
+        method,
+        // Normalize legacy checkout labels without rewriting order history.
+        status: ["Pay on delivery (demo)", "Simulated payment"].includes(status)
+          ? "Order saved"
+          : status,
+        items: [],
+      });
     result.get(id).items.push({ id: product_id, title, price, qty });
   }
   if (id && result.has(id)) {

@@ -328,11 +328,7 @@ function Footer() {
       <div className="footerGrid">
         <div className="stack">
           <Brand />
-          <p>
-            Gaming marketplace demo
-            <br />
-            Chitkara University
-          </p>
+          <p>Games, consoles and gear for your next setup.</p>
           <div className="row">
             <ThemeButton />
             <button className="plain" onClick={() => choose(null)}>

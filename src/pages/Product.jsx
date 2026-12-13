@@ -103,7 +103,7 @@ export default function Product() {
           <Save full product={product} />
         </div>
         <small>
-          Demo store · <Link to="/shipping">Shipping</Link> and{" "}
+          <Link to="/shipping">Shipping</Link> and{" "}
           <Link to="/refund">returns</Link>
         </small>
       </DetailView>
