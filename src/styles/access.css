@@ -152,6 +152,26 @@
   font-size: clamp(31px, 3vw, 40px);
   margin: 4px 0 0;
 }
+.accessConnection {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--sm);
+  border: 1px solid var(--line);
+  background: var(--field);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.accessConnection span {
+  flex: 1 1 180px;
+}
+.accessConnection button {
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: var(--pill);
+}
 .accessForm .googleAccess {
   min-height: 48px;
   width: 100%;
@@ -182,9 +202,16 @@
   clip-path: circle(14px);
 }
 .googleNotice {
+  margin-top: -6px;
+  color: var(--muted);
   font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
+  text-align: center;
+  scroll-margin: 24px;
+}
+.googleNotice details {
+  text-align: left;
 }
 .googleNotice summary {
   margin-top: 6px;

@@ -11,12 +11,14 @@
 | Local Vite server | `http://127.0.0.1:5173/api/google/callback` |
 | Local production preview | `http://127.0.0.1:4173/api/google/callback` |
 | Vite opened with localhost | `http://localhost:5173/api/google/callback` |
-| Deployed website | `https://your-domain.example/api/google/callback` with your actual domain |
+| ConsoleVault on Vercel | `https://consolevault.vercel.app/api/google/callback` |
 
 4. Download the client JSON. For this local project, save it as `.data/google-client.json` next to the `.data/mysql` directory, then restart `npm run dev`. Keep this file private. It must contain the Google Web application client under the `web` key.
 5. For deployment, configure `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the server environment and set `APP_ORIGIN` to the site's HTTPS origin. The environment pair takes precedence over the JSON file. Keep credentials out of source control, public folders, browser code, chat and variables beginning with `VITE_`.
 
 ## Verify the flow
+
+Check [the live session API](https://consolevault.vercel.app/api/session) first. The email and Google buttons both need a reachable account database. The Google button below the email form also needs the server to report `"google":true`. Once the deployment is ready, choose **Reconnect** on an open login form to refresh its status without losing entered values. See [Vercel setup](VERCEL.md) for the production settings.
 
 - On [Sign up](http://127.0.0.1:5173/signup), choose **Sign up with Google** and select a verified Google account. The first successful visit creates a MySQL user. A Google-only account has no password until you set one through email.
 - Sign out, visit [Sign in](http://127.0.0.1:5173/login) and choose **Sign in with Google** with the same account. Confirm that the same profile and saved cart appear.

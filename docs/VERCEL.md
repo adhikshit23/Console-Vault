@@ -20,11 +20,9 @@ For local testing, run `npm run dev` in the folder with package.json. Without SM
 | Production variable | Value |
 | --- | --- |
 | APP_ORIGIN | `https://consolevault.vercel.app` with no trailing slash |
-| MYSQL_HOST | Provider’s database hostname |
-| MYSQL_PORT | Provider’s database port |
-| MYSQL_DATABASE | Exact name of the hosted database |
-| MYSQL_USER, MYSQL_PASSWORD | Dedicated app credentials |
-| MYSQL_SSL_CA | Provider's CA certificate as PEM text, or `system` if the server uses a publicly trusted certificate |
+| MYSQL_URL | A private connection string in the form `mysql://user:password@host:port/database`. Percent-encode special characters in the username and password. If set, this takes precedence over the separate connection settings below. |
+| MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD | Use these five separate provider settings when you don't have a connection string. |
+| MYSQL_SSL_CA | Supply your provider's CA as PEM text if it uses a private certificate authority. The default is `system` for publicly trusted certificates. Both methods verify the server's identity. |
 | SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM | Mail provider settings and verified sender for signup and password resets |
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET | Optional [Google login configuration](GOOGLE.md) with `https://consolevault.vercel.app/api/google/callback` as the redirect URI |
 
@@ -32,7 +30,7 @@ Use a separate test database for preview deployments. For the production domain,
 
 ## Check the deployment
 
-1. Open [the session endpoint](https://consolevault.vercel.app/api/session) in a private browser window. Expect JSON with `"user":null`. A 404 means the API route is missing. A database configuration error means the API is present and the hosting settings need attention.
+1. Open [the session endpoint](https://consolevault.vercel.app/api/session) in a private browser window. Expect HTTP 200 and JSON with `"user":null` and `"google":true` when both Google credentials are set. A 404 means the API route is missing. For a 503, check the production database settings and the Vercel function logs. If the session loads but `"google":false`, check that the Google client ID and secret are both present in the deployed environment.
 2. Check [the catalog](https://consolevault.vercel.app/api/catalog) for product data. Visit [the login page](https://consolevault.vercel.app/login) directly and refresh it.
 3. Sign up with a test email you control, follow the verification link, then sign out and sign in again. Check the hosted connection in Workbench using `SELECT id, name, email FROM users;`.
 4. If the account exists only in the local connection, use the local website for that account. There is no automatic synchronization between the two databases.

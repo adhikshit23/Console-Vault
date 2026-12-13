@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { createHostedHandler } from "../server/hosting.js";
+import {
+  createHostedHandler,
+  hostedDatabaseOptions,
+} from "../server/hosting.js";
 import { testDatabase } from "./mysql.js";
 import { connectionOptions } from "../server/database.js";
 import { verifyInventory } from "../server/inventory.js";
@@ -137,6 +140,65 @@ test("hosted function serves sessions, JSON posts, verified cookies and the exis
   assert.equal(pools, 1);
 });
 
+test("Vercel Google routes keep the callback, cookies and return destination across rewrites", async (t) => {
+  const db = await testDatabase();
+  t.after(() => db.close());
+  const get = await site(t, { openDatabase: () => db });
+  const keys = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
+  const saved = keys.map((key) => process.env[key]);
+  t.after(() =>
+    keys.forEach((key, i) => {
+      if (saved[i] === undefined) delete process.env[key];
+      else process.env[key] = saved[i];
+    }),
+  );
+  process.env.GOOGLE_CLIENT_ID = "test-web";
+  process.env.GOOGLE_CLIENT_SECRET = "test-secret";
+  const send = globalThis.fetch;
+  const callback = origin + "/api/google/callback";
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url === "https://oauth2.googleapis.com/token") {
+      assert.equal(options.body.get("redirect_uri"), callback);
+      assert.equal(options.body.get("code"), "test-code");
+      return Response.json({ access_token: "test-token" });
+    }
+    if (url === "https://openidconnect.googleapis.com/v1/userinfo")
+      return Response.json({
+        sub: "web-account",
+        name: "Test user",
+        email: "hosted@example.test",
+        email_verified: true,
+      });
+    if (url.startsWith("http://127.0.0.1:")) return send(url, options);
+    throw Error("Unexpected provider request");
+  });
+  const start = await get(
+    "/api/store?__route=google&mode=signup&returnTo=%2Fcheckout",
+  );
+  assert.equal(start.status, 302);
+  const target = new URL(start.headers.get("location"));
+  assert.equal(target.origin, "https://accounts.google.com");
+  assert.equal(target.searchParams.get("redirect_uri"), callback);
+  const cookie = start.headers.get("set-cookie");
+  assert.match(cookie, /^__Host-cv_oauth=.*HttpOnly; SameSite=Lax;.*Secure/);
+  const result = await get(
+    "/api/store?__route=google%2Fcallback&code=test-code&state=" +
+      target.searchParams.get("state"),
+    null,
+    cookie.split(";")[0],
+  );
+  assert.equal(result.status, 303);
+  assert.equal(result.headers.get("location"), "/checkout");
+  const cookies = result.headers.getSetCookie();
+  assert.match(cookies[0], /^__Host-cv_oauth=;.*Max-Age=0/);
+  assert.match(
+    cookies[1],
+    /^__Host-cv_session=.*HttpOnly; SameSite=Lax;.*Secure/,
+  );
+  const session = await get("/api/session", null, cookies[1].split(";")[0]);
+  assert.equal((await session.json()).user.email, "hosted@example.test");
+});
+
 test("a missing hosted DB returns clear JSON, while discovery files remain available", async (t) => {
   t.mock.method(console, "error", () => {});
   const get = await site(t, {
@@ -148,6 +210,19 @@ test("a missing hosted DB returns clear JSON, while discovery files remain avail
   assert.equal(res.status, 503);
   assert.match(res.headers.get("content-type"), /application\/json/);
   assert.doesNotMatch(await res.text(), /private-config/);
+  const google = await get(
+    "/api/store?__route=google&mode=signup&returnTo=%2Fcheckout",
+  );
+  assert.equal(google.status, 303);
+  assert.equal(
+    google.headers.get("location"),
+    "/signup?error=offline&returnTo=%2Fcheckout",
+  );
+  const callback = await get(
+    "/api/google/callback?code=private-code&state=private-state",
+  );
+  assert.equal(callback.headers.get("location"), "/login?error=offline");
+  assert.equal(callback.headers.get("referrer-policy"), "no-referrer");
   assert.match(
     await (await get("/robots.txt")).text(),
     /https:\/\/consolevault.example\/sitemap.xml/,
@@ -156,6 +231,49 @@ test("a missing hosted DB returns clear JSON, while discovery files remain avail
     await (await get("/api/store?__route=sitemap.xml")).text(),
     /<urlset/,
   );
+});
+
+test("hosted MySQL URLs handle encoded credentials and always verify the server", () => {
+  const MYSQL_URL =
+    "mysql://store%40app:p%23%25%40@sql.example:25060/cv?ssl=false";
+  const config = hostedDatabaseOptions({ MYSQL_URL });
+  assert.equal(config.host, "sql.example");
+  assert.equal(config.user, "store@app");
+  assert.equal(config.password, "p#%@");
+  assert.equal(config.database, "cv");
+  assert.equal(config.port, 25060);
+  assert.deepEqual(config.ssl, {
+    rejectUnauthorized: true,
+    verifyIdentity: true,
+  });
+  const pem = "-----BEGIN CERTIFICATE-----\nexample";
+  assert.equal(
+    hostedDatabaseOptions({ MYSQL_URL, MYSQL_SSL_CA: pem }).ssl.ca,
+    pem,
+  );
+  assert.deepEqual(
+    hostedDatabaseOptions({
+      MYSQL_HOST: "sql.example",
+      MYSQL_USER: "store@app",
+      MYSQL_PASSWORD: "p#%@",
+      MYSQL_DATABASE: "cv",
+      MYSQL_PORT: "25060",
+    }),
+    config,
+  );
+  for (const invalid of [
+    "invalid-secret",
+    "postgres://cv:secret@sql.example/cv",
+    "mysql://cv:secret@sql.example",
+    "mysql://cv:secret@127.0.0.1/cv",
+    "mysql://cv:secret@sql.example/one%2Ftwo",
+    "mysql://cv@sql.example/cv",
+  ]) {
+    assert.throws(
+      () => hostedDatabaseOptions({ MYSQL_URL: invalid }),
+      (error) => !error.message.includes("secret"),
+    );
+  }
 });
 
 test("hosted MySQL accepts a PEM or system roots with hostname checks enabled", () => {

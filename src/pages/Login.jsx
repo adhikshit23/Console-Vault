@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Link,
   Navigate,
@@ -24,10 +24,8 @@ const googleErrors = new Map([
     "Google sign-in was cancelled. You can try again or continue with email.",
   ],
   ["limited", "Too many attempts. Try again in 15 minutes."],
-  [
-    "unavailable",
-    "Google sign-in isn’t configured yet. Please use email for now.",
-  ],
+  ["unavailable", "Google sign-in is unavailable. Please use email for now."],
+  ["offline", "We couldn’t connect to the store. Please try signing in again."],
   [
     "google",
     "Google couldn’t verify your account. Try again with a verified Google email.",
@@ -42,7 +40,13 @@ function GoogleAccess({
   initialError,
 }) {
   const [opening, setOpening] = useState(false);
-  const [notice, setNotice] = useState(initialError);
+  const noticeRef = useRef(null);
+  const notice =
+    opening || disabled ? null : available ? initialError : "unavailable";
+  useEffect(() => {
+    // A callback can return to the top of the page on a small screen.
+    if (initialError && notice === initialError) noticeRef.current?.focus();
+  }, [initialError, notice]);
   useEffect(() => {
     // Re-enable the button if the browser restores this page from history.
     const restore = () => setOpening(false);
@@ -50,22 +54,19 @@ function GoogleAccess({
     return () => window.removeEventListener("pageshow", restore);
   }, []);
   function start() {
-    if (!available) {
-      setNotice("unavailable");
-      return;
-    }
     setOpening(true);
-    setNotice(null);
     const params = new URLSearchParams({ mode, returnTo: destination });
     window.location.assign("/api/google?" + params);
   }
   return (
     <>
+      <div className="emailDivider">or</div>
       <button
         className="googleAccess"
         type="button"
         aria-busy={opening}
-        disabled={disabled || opening}
+        aria-describedby={googleErrors.has(notice) ? "googleNotice" : undefined}
+        disabled={disabled || opening || !available}
         onClick={start}
       >
         <img src="/google-signin.png" width="40" height="40" alt="" />
@@ -76,7 +77,13 @@ function GoogleAccess({
             : "Sign in with Google"}
       </button>
       {googleErrors.has(notice) && (
-        <div className="googleNotice" role="status">
+        <div
+          id="googleNotice"
+          className="googleNotice"
+          role="status"
+          ref={noticeRef}
+          tabIndex={-1}
+        >
           {googleErrors.get(notice)}
           {import.meta.env.DEV && notice === "unavailable" && (
             <details>
@@ -94,7 +101,6 @@ function GoogleAccess({
           )}
         </div>
       )}
-      <div className="emailDivider">or use email</div>
     </>
   );
 }
@@ -159,7 +165,8 @@ function AccessForm() {
   } = useAuth();
   const { showMessage } = useUI();
   const [pending, setPending] = useState(false),
-    [sent, setSent] = useState(false);
+    [sent, setSent] = useState(false),
+    [reconnecting, setReconnecting] = useState(false);
   const params = new URLSearchParams(search);
   const [error, setError] = useState("");
   const destination = accountDestination(
@@ -169,6 +176,14 @@ function AccessForm() {
   const finish = ["verify", "reset"].includes(mode);
   if (user && !finish && mode !== "forgot")
     return <Navigate to={destination} replace />;
+  async function reconnect() {
+    setReconnecting(true);
+    try {
+      await refresh();
+    } finally {
+      setReconnecting(false);
+    }
+  }
   async function submit(e) {
     e.preventDefault();
     if (pending) return;
@@ -219,8 +234,11 @@ function AccessForm() {
       )}
       <h1 id="authTitle">{sent ? "Check your email" : titles[mode]}</h1>
       {connection && (
-        <div role="alert">
-          {connection} <button onClick={refresh}>Reconnect</button>
+        <div className="accessConnection" role="alert">
+          <span>{connection}</span>
+          <button type="button" onClick={reconnect} disabled={reconnecting}>
+            {reconnecting ? "Connecting…" : "Reconnect"}
+          </button>
         </div>
       )}
       {expired && mode === "login" && (
@@ -241,15 +259,6 @@ function AccessForm() {
         </>
       ) : (
         <>
-          {["login", "signup"].includes(mode) && (
-            <GoogleAccess
-              mode={mode}
-              destination={destination}
-              disabled={loading || pending || !!connection}
-              available={google}
-              initialError={params.get("error")}
-            />
-          )}
           {mode === "verify" && (
             <p>Choose a password to finish creating your account.</p>
           )}
@@ -307,6 +316,15 @@ function AccessForm() {
               {!pending && <ArrowRight aria-hidden="true" />}
             </button>
           </form>
+          {["login", "signup"].includes(mode) && (
+            <GoogleAccess
+              mode={mode}
+              destination={destination}
+              disabled={loading || pending || !!connection}
+              available={google}
+              initialError={params.get("error")}
+            />
+          )}
         </>
       )}
       {mode === "login" ? (

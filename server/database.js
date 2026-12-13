@@ -2,8 +2,8 @@ import mysql from "mysql2/promise";
 import { readFileSync } from "node:fs";
 
 // Test credentials are intentionally separate from the application account.
-export function connectionOptions(prefix = "MYSQL_") {
-  const get = (key) => process.env[prefix + key];
+export function connectionOptions(prefix = "MYSQL_", env = process.env) {
+  const get = (key) => env[prefix + key];
   const host = get("HOST") || "127.0.0.1";
   const user = get("USER"),
     password = get("PASSWORD");

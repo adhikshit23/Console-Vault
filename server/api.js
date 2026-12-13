@@ -134,6 +134,7 @@ export function createApi({
     }
     const callback = req.url.split("?")[0] === "/api/google/callback";
     let oauth;
+    let oauthFailure = "offline";
     try {
       const host = req.headers.host;
       const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host);
@@ -147,6 +148,8 @@ export function createApi({
       const url = new URL(req.url, base);
       requireThat(url.origin === base, "Invalid request origin.", 403);
       const route = url.pathname.slice(5);
+      if (req.method === "GET" && (route === "google" || callback))
+        oauth = googleFlow(req, url, secure);
       const session = digest(readCookie(req, "cv_session", secure));
       const forwarded = req.headers["x-real-ip"];
       const ip =
@@ -191,15 +194,16 @@ export function createApi({
             google: enabled(),
             devMail: !secure && !process.env.SMTP_HOST,
           });
-        if (route === "google" || callback) {
-          oauth = googleFlow(req, url, secure);
+        if (oauth) {
           if (!enabled())
             return res
               .writeHead(303, { Location: oauth.failure("unavailable") })
               .end();
           await throttle("google:" + ip, 80);
+          oauthFailure = "google";
           const account = await google(req, res, url, secure, oauth);
           if (!account) return;
+          oauthFailure = "offline";
           const login = await db.transaction(async (tx) => {
             let user = await tx.one(
               "SELECT * FROM users WHERE google=? FOR UPDATE",
@@ -410,12 +414,15 @@ export function createApi({
       return jsonError(404, "Page unavailable.");
     } catch (error) {
       if (oauth) {
+        // The store can fail before the redirect or when saving a session.
         const reason =
           error.status === 429
             ? "limited"
             : error.code === "ER_DUP_ENTRY"
               ? "existing"
-              : "google";
+              : oauthFailure;
+        if (reason === "offline")
+          console.error("OAuth database failure", error.code);
         return res.writeHead(303, { Location: oauth.failure(reason) }).end();
       }
       if (error.code === "ER_DUP_ENTRY")

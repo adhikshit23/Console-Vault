@@ -71,13 +71,36 @@ test("Google signup, cancellation, returning sign-in and cart handoff", async ({
       page.getByRole("button", { name, exact: true }).click();
     await page.goto(origin + "/login");
     await click("Allow preferences");
-    await click("Sign in with Google");
+    const googleButton = page.locator(
+      "#authSection form + .emailDivider + .googleAccess",
+    );
+    await expect(googleButton).toHaveText("Sign in with Google");
+    await expect(googleButton).toBeDisabled();
     await expect(page.locator(".googleNotice")).toContainText("use email");
     await expect(
       page.getByLabel("Email address", { exact: true }),
     ).toBeEditable();
 
     process.env.GOOGLE_CLIENT_SECRET = "test-web-secret";
+    // A temporary session outage disables both methods. Reconnect must
+    // re-read Google availability and preserve the visitor's form input.
+    await page.route("**/api/session", (route) =>
+      route.fulfill({ status: 503, json: { error: "The store is offline." } }),
+    );
+    await page.goto(origin + "/signup");
+    await expect(page.getByRole("alert")).toContainText("offline");
+    await expect(googleButton).toHaveText("Sign up with Google");
+    await expect(googleButton).toBeDisabled();
+    const verify = page.getByRole("button", { name: "Send verification link" });
+    await expect(verify).toBeDisabled();
+    await page.getByLabel("Display name").fill("Gamer");
+    await page.unroute("**/api/session");
+    await click("Reconnect");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.getByLabel("Display name")).toHaveValue("Gamer");
+    await expect(googleButton).toBeEnabled();
+    await expect(verify).toBeEnabled();
+    await expect(page.locator(".googleNotice")).toHaveCount(0);
     await page.goto(origin);
     await page.locator(".hero .primary").click();
     await page.goto(origin + "/checkout");
@@ -106,6 +129,12 @@ test("Google signup, cancellation, returning sign-in and cart handoff", async ({
     await click("Sign in with Google");
     await page.getByRole("link", { name: "Return from Google" }).click();
     await expect(page.locator(".googleNotice")).toContainText("cancelled");
+    await expect(page.locator(".googleNotice")).toBeInViewport();
+    const primaryBox = await page
+      .locator("#authSection form button.primary")
+      .boundingBox();
+    const googleBox = await googleButton.boundingBox();
+    expect(googleBox.y).toBeGreaterThan(primaryBox.y + primaryBox.height);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(375);
