@@ -408,6 +408,82 @@ async function mockCheckoutMap(page) {
   return map;
 }
 
+test("Razorpay checkout supports dismissal, failure, retry and verified success", async ({
+  page,
+}) => {
+  await mockCheckoutMap(page);
+  let saved;
+  await page.route("**/api/razorpay", (route) =>
+    route.fulfill({
+      json:
+        route.request().method() === "GET"
+          ? { enabled: true }
+          : {
+              key: "rzp_test_fixture",
+              orderId: "order_123",
+              proof: "signed",
+              amount: 4999000,
+              currency: "INR",
+            },
+    }),
+  );
+  await page.route("https://checkout.razorpay.com/v1/checkout.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `window.Razorpay=class {
+      constructor(options){ this.options=options; }
+      on(event,fn){ if(event==="payment.failed")this.fail=fn; }
+      close(){ this.options.modal.ondismiss(); }
+      open(){
+        const opts=this.options;
+        if(document.querySelector("dialog[open]") || opts.order_id!=="order_123" || opts.amount!==4999000)
+          throw Error("Incorrect checkout");
+        window.attempts=(window.attempts||0)+1;
+        if(window.attempts===1) this.close();
+        else if(window.attempts===2) this.fail();
+        else opts.handler({razorpay_payment_id:"pay_123",razorpay_order_id:opts.order_id,razorpay_signature:"test"});
+      }
+    }`,
+    }),
+  );
+  await page.route("**/api/orders*", (route) => {
+    if (route.request().method() === "POST") {
+      saved = route.request().postDataJSON();
+      return route.fulfill({ json: { id: "CV-pay_123", revision: 1 } });
+    }
+    return route.fulfill({
+      json: {
+        orders: [
+          {
+            id: "CV-pay_123",
+            method: "razorpay",
+            status: "Test payment verified",
+            created: Date.now(),
+            items: [],
+            total: 49990,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto(base + "/checkout");
+  await expect(field(page, "Razorpay · Test Mode")).toBeChecked();
+  const pay = async () => {
+    await button(page, "Review order").click();
+    await page.getByRole("button", { name: /Pay .* in Test Mode/ }).click();
+  };
+  await pay();
+  await expect(page.getByText(/Payment cancelled/)).toBeVisible();
+  await pay();
+  await expect(page.getByText(/Test payment failed/)).toBeVisible();
+  expect(saved).toBeUndefined();
+  await pay();
+  await expect(page.locator("main")).toContainText("Test payment verified");
+  expect(saved.payment.razorpay_payment_id).toBe("pay_123");
+  expect(saved.payment.proof).toBe("signed");
+  expect(saved.method).toBe("razorpay");
+});
+
 test("checkout map identifies the site, handles blocked tiles and fills the address", async ({
   page,
 }) => {

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCatalog, usePricedCart } from "../context/CatalogContext";
 import { useUI } from "../context/UIContext";
@@ -9,6 +9,8 @@ import { rupees, productPath } from "../utils/product";
 import Field from "../components/Field";
 import Dialog from "../components/Dialog";
 import { paymentMethods } from "../data/paymentMethods";
+import { request } from "../utils/api";
+import { openTestCheckout } from "../utils/razorpay";
 const AddressMap = lazy(() => import("../components/AddressMap"));
 export default function Checkout() {
   const { user } = useAuth(),
@@ -17,13 +19,30 @@ export default function Checkout() {
   const { ready, error: stockError, refresh } = useCatalog();
   const { open } = useUI();
   const blocked = !!shortage || !ready;
-  const [method, choose] = useState("upi"),
+  const [gateway, setGateway] = useState(null);
+  const [method, choose] = useState(""),
     [address, setAddress] = useState(""),
     [map, toggle] = useState(false);
   const [dialog, show] = useState(false),
     [error, setError] = useState(""),
     [pending, setPending] = useState(false);
   const [fromMap, setFromMap] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    request("razorpay", null, controller.signal)
+      .then(({ enabled }) => {
+        setGateway(enabled);
+        choose(enabled ? "razorpay" : "upi");
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setGateway(false);
+          choose("cod");
+        }
+      });
+    return () => controller.abort();
+  }, [user.id]);
+  const online = method === "razorpay";
   const applyAddress = useCallback((value) => {
     setAddress(value);
     setFromMap(true);
@@ -32,13 +51,19 @@ export default function Checkout() {
   async function place() {
     if (pending || blocked) return;
     setPending(true);
+    // Close the native modal before opening Razorpay's checkout iframe.
+    if (online) show(false);
     setError("");
     try {
-      const { id } = await placeOrder(user.id, {
-        items: items.map(({ id, qty }) => ({ id, qty })),
-        method,
-        expectedTotal: total,
-      });
+      const { id } = await placeOrder(
+        user.id,
+        {
+          items: items.map(({ id, qty }) => ({ id, qty })),
+          method,
+          expectedTotal: total,
+        },
+        openTestCheckout,
+      );
       navigate("/order-confirmation?id=" + id, { replace: true });
     } catch (err) {
       if (err.status === 409) await refresh();
@@ -133,24 +158,41 @@ export default function Checkout() {
               <AddressMap onAddressSelect={applyAddress} />
             </Suspense>
           )}
-          <fieldset className="stack">
-            <legend>Preferred payment method</legend>
-            {Object.entries(paymentMethods).map(([id, label]) => (
-              <label className="choice row" key={id}>
-                <input
-                  type="radio"
-                  name="method"
-                  checked={method === id}
-                  onChange={() => choose(id)}
-                />
-                {label}
-              </label>
-            ))}
+          <fieldset className="stack" disabled={pending}>
+            <legend>Payment method</legend>
+            {gateway === null ? (
+              <p role="status">Loading payment options…</p>
+            ) : (
+              (gateway
+                ? ["razorpay", "cod"]
+                : ["upi", "card", "netbanking", "cod"]
+              ).map((id) => (
+                <label className="choice row" key={id}>
+                  <input
+                    type="radio"
+                    name="method"
+                    checked={method === id}
+                    onChange={() => choose(id)}
+                  />
+                  {paymentMethods[id]}
+                </label>
+              ))
+            )}
+            {online && (
+              <small>
+                Choose UPI, card or net banking in Razorpay. Use test details
+                only. No money will be charged.
+              </small>
+            )}
           </fieldset>
           {error && !dialog && <p role="alert">{error}</p>}
           {!dialog && warning}
-          <button className="primary" disabled={pending || blocked}>
-            {pending ? "Saving…" : "Review order"}
+          <button className="primary" disabled={pending || blocked || !method}>
+            {pending
+              ? online
+                ? "Processing test payment…"
+                : "Saving…"
+              : "Review order"}
           </button>
         </form>
         <aside className="glass panel stack">
@@ -194,8 +236,10 @@ export default function Checkout() {
           </div>
           <p>Payment preference · {paymentMethods[method]}</p>
           <small>
-            Saving moves these items from your cart to My orders. You won’t be
-            charged and no delivery will be scheduled.
+            {online
+              ? "Complete a test payment in Razorpay to save your order. Use test details only."
+              : "Saving moves these items from your cart to My orders."}{" "}
+            You won’t be charged and no delivery will be scheduled.
           </small>
           {error && <p role="alert">{error}</p>}
           {warning}
@@ -204,7 +248,11 @@ export default function Checkout() {
             disabled={pending || blocked}
             onClick={place}
           >
-            {pending ? "Saving…" : "Save order"}
+            {pending
+              ? "Saving…"
+              : online
+                ? "Pay " + rupees(total) + " in Test Mode"
+                : "Save order"}
           </button>
           <button
             disabled={pending}

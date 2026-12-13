@@ -23,6 +23,12 @@ Open the loopback URL printed by Vite. Use the same hostname and port throughout
 
 The original site used browser records as accounts. On first load the app removes the old plaintext password and session keys. Create a verified account to continue. The app leaves old local order data untouched and never imports it because it has no reliable ownership information. Old cart and saved items are matched to current catalog entries on load. Guest carts merge into an account at sign-in. Signed-in users can view their own orders, cart changes, listing history, rentals and requests under My account. Use sample information for listings and bookings.
 
+## Razorpay Test Mode
+
+Generate **Test Mode** credentials in the [Razorpay dashboard](https://dashboard.razorpay.com/). Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in the local ignored `.env` or the Vercel project's server environment. Restart the local server or redeploy Vercel after changing keys. Never prefix these settings with `VITE_`. The gateway accepts only IDs starting with `rzp_test_`. Without test credentials the checkout still supports saving orders without payment.
+
+Sign in, add a product, and choose **Razorpay · Test Mode** at checkout. Review the order and use [Razorpay's test payment details](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/) in the hosted window. Do not enter real payment information. Enable automatic capture in the test account. The store saves an order only after checking the payment signature, amount, currency and capture status. A successful test updates the store's stock and cart. No money moves or delivery is arranged.
+
 ## Sign in or sign up with Google
 
 Both [Sign in](http://127.0.0.1:5173/login) and [Sign up](http://127.0.0.1:5173/signup) offer Google access. Email remains available without Google credentials. Follow the [Google setup guide](docs/GOOGLE.md) to connect a Web application client.

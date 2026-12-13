@@ -20,6 +20,7 @@ For local testing, run `npm run dev` in the folder with package.json. Without SM
 | Production variable | Value |
 | --- | --- |
 | APP_ORIGIN | `https://consolevault.vercel.app` with no trailing slash |
+| RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET | Optional pair for [Razorpay Test Mode](../README.md#razorpay-test-mode). Use a test key ID starting with `rzp_test_`. Set the secret as a sensitive server variable and redeploy. |
 | MYSQL_URL | A private connection string in the form `mysql://user:password@host:port/database`. Percent-encode special characters in the username and password. If set, this takes precedence over the separate connection settings below. |
 | MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD | Use these five separate provider settings when you don't have a connection string. |
 | MYSQL_SSL_CA | Supply your provider's CA as PEM text if it uses a private certificate authority. The default is `system` for publicly trusted certificates. Both methods verify the server's identity. |

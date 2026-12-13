@@ -5,7 +5,7 @@ import Refund from "./Refund";
 const answers = [
   [
     "How do I save an order?",
-    "Add items to your cart and sign in. At checkout, choose a payment preference, review the total and select Save order. You can find it later in My orders. Saving an order does not charge you or arrange delivery.",
+    "Add items to your cart and sign in. Choose a payment option and review the total. Complete the test payment or select Save order. You can find it later in My orders. No money is charged and no delivery is scheduled.",
   ],
   [
     "How do I calculate a rental price?",
@@ -110,8 +110,10 @@ const content = {
         identifier. Opening the optional map requests OpenStreetMap tiles.
         Selecting a pin or allowing current location sends the coordinates to
         OpenStreetMap to find your address. ConsoleVault does not save your
-        coordinates. External listing images contact the host you specify. We do
-        not sell your data.
+        coordinates. When you choose Razorpay Test Mode, Razorpay receives the
+        order amount and any details you enter in its checkout. Use test details
+        only. External listing images contact the host you specify. We do not
+        sell your data.
       </p>
       <Link to="/contact">Ask about your data</Link>
     </>

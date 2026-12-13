@@ -124,7 +124,7 @@ export async function switchCart(userId) {
     throw error;
   }
 }
-export async function placeOrder(accountId, order) {
+export async function placeOrder(accountId, order, pay) {
   await flushCart();
   const current = store.getState().cart;
   if (
@@ -132,7 +132,19 @@ export async function placeOrder(accountId, order) {
     JSON.stringify(pack(current).items) !== JSON.stringify(order.items)
   )
     throw Error("Cart changed. Please review your items before ordering.");
-  const response = await request("orders", { ...order, revision, accountId });
+  const data = { ...order, revision, accountId };
+  if (order.method === "razorpay") {
+    const quote = await request("razorpay", data);
+    data.payment = await pay(quote);
+    await flushCart();
+    if (
+      accountId !== account ||
+      revision !== data.revision ||
+      current !== store.getState().cart
+    )
+      throw Error("Your cart changed. Review it and try again.");
+  }
+  const response = await request("orders", data);
   if (accountId === account) {
     revision = response.revision;
     store.dispatch(hydrateCart({ items: [], savedItems: current.savedItems }));

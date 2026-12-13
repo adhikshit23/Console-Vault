@@ -91,7 +91,12 @@ export default function Orders({ confirmation = false }) {
                     ))}
                   </section>
                 )}
-                <p>No payment was collected. No delivery is scheduled.</p>
+                <p>
+                  {order.method === "razorpay"
+                    ? "Razorpay verified this test payment. No money was charged."
+                    : "No payment was collected."}{" "}
+                  No delivery is scheduled.
+                </p>
               </>
             ) : (
               <Link to={"/order-confirmation?id=" + order.id}>

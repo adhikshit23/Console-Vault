@@ -17,6 +17,8 @@ export default defineConfig(({ mode }) => ({
           "MAIL_FROM",
           "GOOGLE_CLIENT_ID",
           "GOOGLE_CLIENT_SECRET",
+          "RAZORPAY_KEY_ID",
+          "RAZORPAY_KEY_SECRET",
           "MYSQL_HOST",
           "MYSQL_PORT",
           "MYSQL_DATABASE",

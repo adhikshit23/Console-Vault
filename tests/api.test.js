@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { createHmac } from "node:crypto";
+import { testGateway } from "../server/razorpay.js";
 import { once } from "node:events";
 import { testDatabase } from "./mysql.js";
 import { createApi } from "../server/api.js";
@@ -11,11 +13,11 @@ import {
 } from "../server/inventory.js";
 import { restoreCart } from "../src/utils/product.js";
 
-async function setup(t) {
+async function setup(t, gateway = null) {
   const db = await testDatabase(),
     outbox = [];
   const server = createServer(
-    createApi({ db, send: (mail) => outbox.push(mail), origin: "" }),
+    createApi({ db, gateway, send: (mail) => outbox.push(mail), origin: "" }),
   );
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -54,6 +56,98 @@ async function setup(t) {
 }
 const email = "test@example.test",
   password = "A long test password 42";
+test("Razorpay requires test keys and a captured payment for exactly this account, cart and price", async (t) => {
+  const secret = "fixture-only";
+  const env = {
+    RAZORPAY_KEY_ID: "rzp_test_fixture",
+    RAZORPAY_KEY_SECRET: secret,
+  };
+  assert.equal(
+    testGateway({ ...env, RAZORPAY_KEY_ID: "rzp_live_fixture" }),
+    null,
+  );
+  assert.equal(testGateway({}), null);
+  const orderId = "order_cvFixture";
+  const id = "pay_cvFixture";
+  const amount = 4999000;
+  const captured = {
+    id,
+    order_id: orderId,
+    amount,
+    currency: "INR",
+    status: "captured",
+    captured: true,
+  };
+  let result = captured;
+  const calls = [];
+  const gateway = testGateway(env, async (url, opts) => {
+    calls.push({ url, opts });
+    return Response.json(
+      opts.method === "POST"
+        ? { id: orderId, currency: "INR", amount }
+        : result,
+    );
+  });
+  const { api, create, db } = await setup(t, gateway);
+  const { cookie } = await create(email);
+  const other = await create("other@example.test");
+  const items = [{ id: "976", qty: 1 }];
+  const { revision } = await api(
+    "cart",
+    { items, savedItems: [], action: "addItem", revision: 0 },
+    cookie,
+  );
+  const data = { method: "razorpay", items, revision, expectedTotal: 49990 };
+  await api("razorpay", data, "", 401);
+  await api("razorpay", { ...data, expectedTotal: 1 }, cookie, 409);
+  assert.equal(calls.length, 0);
+  const quote = await api("razorpay", data, cookie);
+  assert.equal(quote.amount, amount);
+  assert.equal(quote.key, env.RAZORPAY_KEY_ID);
+  assert.ok(!JSON.stringify(quote).includes(secret));
+  assert.equal(calls[0].url, "https://api.razorpay.com/v1/orders");
+  assert.equal(JSON.parse(calls[0].opts.body).amount, amount);
+  const payment = {
+    orderId,
+    proof: quote.proof,
+    razorpay_order_id: orderId,
+    razorpay_payment_id: id,
+    razorpay_signature: createHmac("sha256", secret)
+      .update(orderId + "|" + id)
+      .digest("hex"),
+  };
+  const submit = { ...data, payment };
+  await api("orders", data, cookie, 400);
+  await api("orders", submit, other.cookie, 400);
+  await api(
+    "orders",
+    { ...submit, payment: { ...payment, razorpay_signature: "0".repeat(64) } },
+    cookie,
+    400,
+  );
+  await api("orders", { ...submit, expectedTotal: 1 }, cookie, 400);
+  assert.equal(calls.length, 1);
+  result = { ...captured, amount: 100 };
+  await api("orders", submit, cookie, 400);
+  result = { ...captured, status: "failed", captured: false };
+  await api("orders", submit, cookie, 422);
+  assert.equal((await api("cart", null, cookie)).items.length, 1);
+  assert.equal((await api("orders", null, cookie)).orders.length, 0);
+  result = captured;
+  const saved = await api("orders", submit, cookie);
+  assert.equal(saved.id, "CV-" + id);
+  await api("orders", submit, cookie, 409);
+  assert.equal((await api("cart", null, cookie)).items.length, 0);
+  assert.equal(
+    (
+      await db.one(
+        "SELECT COUNT(*) AS n FROM inventory_movements WHERE reason='sale'",
+      )
+    ).n,
+    1,
+  );
+});
+
 test("mail verification, cookie, profile, password rotation, logout, reset, expiry and deletion", async (t) => {
   const { api, db, create, link } = await setup(t);
   await api("signup", { name: "Test", email, dob: "2002-05-23" });

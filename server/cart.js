@@ -37,7 +37,7 @@ function lines(items) {
 async function orderDetails(tx, data) {
   const { method } = data;
   requireThat(
-    ["cod", "upi", "card", "netbanking"].includes(method),
+    ["cod", "upi", "card", "netbanking", "razorpay"].includes(method),
     "Select a payment method.",
   );
   const [items] = await priceLines(tx, [lines(data.items)], true);
@@ -163,11 +163,31 @@ export async function insertOrder(
       pos,
     );
 }
-export async function checkout(tx, user, data) {
+export async function orderQuote(tx, user, data) {
   const before = await readCart(tx, user);
-  if (data.revision !== undefined) checkRevision(before, data.revision);
+  if (data.method === "razorpay" || data.revision !== undefined)
+    checkRevision(before, data.revision);
   const order = await orderDetails(tx, data);
-  const id = "CV-" + randomUUID().toUpperCase();
+  if (data.method === "razorpay")
+    requireThat(
+      data.expectedTotal === order.total &&
+        order.items.length === before.items.length &&
+        order.items.every(
+          ({ id, qty }, i) =>
+            id === before.items[i].id && qty === before.items[i].qty,
+        ),
+      "Your cart changed. Review it before paying.",
+      409,
+    );
+  return { before, order };
+}
+
+export async function checkout(tx, user, data, verifiedPaymentId) {
+  const online = data.method === "razorpay";
+  requireThat(!online || verifiedPaymentId, "Verify the test payment first.");
+  const { before, order } = await orderQuote(tx, user, data);
+  if (online) order.status = "Test payment verified";
+  const id = "CV-" + (online ? verifiedPaymentId : randomUUID().toUpperCase());
   await insertOrder(tx, id, user, Date.now(), order);
   for (const p of order.items) await changeStock(tx, p.id, -p.qty, id);
   const purchased = new Map(order.items.map((p) => [p.id, p.qty]));

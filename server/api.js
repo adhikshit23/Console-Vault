@@ -19,7 +19,8 @@ import {
   validBirthDate,
   ageRequirement,
 } from "../src/utils/validators.js";
-import { checkout, orders, readCart, saveCart } from "./cart.js";
+import { checkout, orders, readCart, saveCart, orderQuote } from "./cart.js";
+import { testGateway } from "./razorpay.js";
 import { catalog } from "./inventory.js";
 import { market, book, changeListing, history } from "./marketplace.js";
 
@@ -93,6 +94,7 @@ const profile = (user) => ({
 });
 export function createApi({
   db = database(),
+  gateway = testGateway(),
   send,
   origin = process.env.APP_ORIGIN,
   trustProxy = process.env.TRUST_PROXY === "1",
@@ -203,6 +205,7 @@ export function createApi({
       }
       if (req.method === "GET") {
         if (route === "catalog") return json(await catalog(db));
+        if (route === "razorpay") return json({ enabled: Boolean(gateway) });
         const current = await findSession(session);
         if (route === "session") {
           const pending =
@@ -460,6 +463,24 @@ export function createApi({
           "Account changed. Reload the page.",
           409,
         );
+      if (
+        route === "razorpay" ||
+        (route === "orders" && data.method === "razorpay")
+      ) {
+        await throttle(route + ":" + user, 30);
+        requireThat(gateway, "Razorpay Test Mode is unavailable.", 503);
+        if (route === "razorpay") {
+          requireThat(data.method === "razorpay", "Select Razorpay Test Mode.");
+          const { order } = await db.transaction((tx) =>
+            orderQuote(tx, user, data),
+          );
+          return json(await gateway.start(user, data.revision, order.total));
+        }
+        const paymentId = await gateway.verify(user, data);
+        return json(
+          await db.transaction((tx) => checkout(tx, user, data, paymentId)),
+        );
+      }
       if (["orders", "cart", "listings", "requests"].includes(route)) {
         await throttle(route + ":" + user, route === "cart" ? 600 : 100);
         const handler = {
