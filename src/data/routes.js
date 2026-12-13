@@ -33,6 +33,7 @@ export const privatePages = {
   forgot: "Forgot password",
   reset: "Reset password",
   cart: "Cart",
+  checkout: "Checkout",
   account: "My account",
   orders: "My orders",
   history: "My activity",

@@ -114,8 +114,8 @@ export default function Checkout() {
             {map ? "Close map" : "Select on map"}
           </button>
           <small>
-            Optional map tiles and pin coordinates are sent to OpenStreetMap
-            when used.
+            OpenStreetMap provides the map. Select a point to look up its
+            address.
           </small>
           {map && (
             <Suspense fallback={<p>Loading map…</p>}>

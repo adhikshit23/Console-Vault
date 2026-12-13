@@ -354,6 +354,75 @@ test("automated accessibility scan", async ({ page }) => {
   expect(issues).toEqual([]);
 });
 
+test("checkout map identifies the site, handles blocked tiles and fills the address", async ({
+  page,
+}) => {
+  // Reproduce the production referrer policy without using public map servers.
+  await page.route(base + "/checkout", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), "referrer-policy": "no-referrer" },
+    });
+  });
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: "checkout-map",
+          name: "Buyer",
+          email: "buyer@example.test",
+          dob: "2000-01-01",
+        },
+      },
+    }),
+  );
+  await page.route("**/api/cart?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [{ id: "976", qty: 1 }],
+        savedItems: [],
+        revision: 0,
+      },
+    }),
+  );
+  let blocked = true;
+  const headers = { "access-control-allow-origin": "*" };
+  const refs = [];
+  await page.route("https://tile.openstreetmap.org/**", async (route) => {
+    refs.push(await route.request().headerValue("referer"));
+    await route.fulfill({
+      status: blocked ? 403 : 200,
+      headers,
+      path: "public/google-signin.png",
+    });
+  });
+  await page.route("https://nominatim.openstreetmap.org/**", async (route) => {
+    refs.push(await route.request().headerValue("referer"));
+    await route.fulfill({
+      headers,
+      json: { display_name: "Selected address, Ambala" },
+    });
+  });
+  const checkout = await page.goto(base + "/checkout");
+  expect(checkout.status()).toBe(200);
+  await expect(page).toHaveTitle("Checkout | ConsoleVault");
+  const address = page.getByRole("textbox", { name: "Address", exact: true });
+  await address.fill("Manually entered address");
+  await button(page, "Select on map").click();
+  await expect(button(page, "Retry map")).toBeVisible();
+  await expect(page.locator(".addressMap")).toHaveCount(0);
+  await expect(address).toHaveValue("Manually entered address");
+  await expect(button(page, "Review order")).toBeEnabled();
+  blocked = false;
+  await button(page, "Retry map").click();
+  await expect(page.locator(".leaflet-tile-loaded").first()).toBeVisible();
+  await page.locator(".addressMap").click({ position: { x: 95, y: 140 } });
+  await button(page, "Use this address").click();
+  await expect(address).toHaveValue("Selected address, Ambala");
+  expect([...new Set(refs)]).toEqual([base + "/"]);
+});
+
 test("mobile consent, empty results, keyboard behavior and checkout return", async ({
   page,
 }) => {
