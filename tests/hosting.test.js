@@ -111,6 +111,7 @@ test("hosted function serves sessions, JSON posts, verified cookies and the exis
   const signup = await get("/api/store?__route=signup", {
     email,
     name: "Demo",
+    age: "20",
   });
   assert.equal(signup.status, 200);
   const reset = new URL(delivery[0].url);
@@ -126,7 +127,12 @@ test("hosted function serves sessions, JSON posts, verified cookies and the exis
   assert.match(cookie, /^__Host-cv_session=.*HttpOnly; SameSite=Lax;.*Secure/);
   const signedIn = await get("/api/session", null, cookie.split(";")[0]);
   assert.equal((await signedIn.json()).user.email, email);
-  const login = await get("/api/store?__route=login", { email, password });
+  const login = await get("/api/store?__route=login", {
+    email,
+    password,
+    name: "Demo User",
+    age: "21",
+  });
   assert.equal(login.status, 200);
   const history = await get(
     "/api/store?__route=history&kind=cart",

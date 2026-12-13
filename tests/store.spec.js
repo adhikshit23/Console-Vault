@@ -96,6 +96,7 @@ test("signup, verification, checkout, orders, profile, password, reset, deletion
     password = "Sensible Sample 42";
   await page.goto(base + "/signup");
   await field(page, "Display name").fill("Test shopper");
+  await field(page, "Age").fill("20");
   await field(page, "Email address").fill(email);
   await button(page, "Send verification link").click();
   await expect(page.locator("h1")).toContainText("Check your email");
@@ -108,6 +109,7 @@ test("signup, verification, checkout, orders, profile, password, reset, deletion
   await button(page, "Show new password").click();
   await button(page, "Verify and sign in").click();
   await expect(page.locator("h1")).toHaveText("Test shopper");
+  await expect(page.locator("header .account span")).toHaveText("Test shopper");
   await page.goto(base);
   await page.locator(".hero .primary").click();
   await button(page, "Shopping cart, 1 items").click();
@@ -129,6 +131,8 @@ test("signup, verification, checkout, orders, profile, password, reset, deletion
   await page.goto(base + "/orders");
   await expect(page.locator("main")).toContainText("₹49,990");
   await page.goto(base + "/settings");
+  await expect(field(page, "Age")).toHaveValue("20");
+  await field(page, "Age").fill("22");
   await field(page, "Display name").fill("New name");
   await button(page, "Save profile").click();
   await expect(page.locator("header")).toContainText("New");
@@ -150,10 +154,21 @@ test("signup, verification, checkout, orders, profile, password, reset, deletion
   await passwords(password + "2");
   await button(page, "Save password").click();
   await field(page, "Email address").fill(email);
+  await field(page, "Display name").fill("Mira Singh");
+  await field(page, "Age").fill("21");
   await field(page, "Password").fill(password + "2");
   await button(page, "Sign in").click();
   await expect(page).toHaveURL(base + "/account");
+  await page.reload();
+  const accountButton = page.locator("header .account");
+  await expect(accountButton).toHaveText("Mira Singh");
+  await expect(accountButton).toHaveAccessibleName(
+    "Account options for Mira Singh",
+  );
+  await expect(page.locator("header")).not.toContainText("21");
   await page.goto(base + "/settings");
+  await expect(field(page, "Age")).toHaveValue("21");
+  await expect(field(page, "Display name")).toHaveValue("Mira Singh");
   await button(page, "Delete account").click();
   await page.locator("dialog input").fill(password + "2");
   await button(page, "Permanently delete account").click();
@@ -321,6 +336,7 @@ test("mobile consent, empty results, keyboard behavior and checkout return", asy
   const account = "mobile@example.test";
   const pass = "Mobile sample 42";
   await field(page, "Display name").fill("Mobile test");
+  await field(page, "Age").fill("20");
   await field(page, "Email address").fill(account);
   await button(page, "Send verification link").click();
   await expect(page.locator("h1")).toHaveText("Check your email");
@@ -334,9 +350,13 @@ test("mobile consent, empty results, keyboard behavior and checkout return", asy
   await page.goto(base + "/checkout");
   await expect(page.locator("h1")).toHaveText("Sign in");
   await field(page, "Email address").fill(account);
+  await field(page, "Display name").fill("Mobile test");
+  await field(page, "Age").fill("21");
   await field(page, "Password").fill(pass);
   await button(page, "Sign in").click();
   await expect(page.locator("h1")).toHaveText("Checkout");
+  await expect(page.locator("header .account span")).toBeVisible();
+  await expect(page.locator("header .account span")).toHaveText("Mobile test");
   await field(page, "Address").fill("Test address 123");
   await field(page, "Cash on delivery").check();
   await button(page, "Place demo order").click();
@@ -365,7 +385,12 @@ test("standalone login, original info, animation controls and keyboard access", 
   await button(page, "Stop background animation").click();
   await expect(loop).toHaveCount(0);
   await button(page, "Get Started").click();
-  await expect(field(page, "Email address")).toBeFocused();
+  await expect(field(page, "Display name")).toBeFocused();
+  await expect(field(page, "Age")).toBeVisible();
+  await field(page, "Age").fill("126");
+  expect(
+    await field(page, "Age").evaluate((input) => input.validity.rangeOverflow),
+  ).toBe(true);
   await page.getByRole("link", { name: "Sign up", exact: true }).click();
   await expect(field(page, "Display name")).toBeVisible();
   await expect(loop).toHaveCount(0);
@@ -461,6 +486,7 @@ test("signed-in activity follows the account after clearing browser storage", as
     password = "Good sample password 42";
   await page.goto(base + "/signup");
   await field(page, "Display name").fill("Demo customer");
+  await field(page, "Age").fill("20");
   await field(page, "Email address").fill(email);
   await button(page, "Send verification link").click();
   await expect(page.locator("h1")).toHaveText("Check your email");
@@ -501,6 +527,8 @@ test("signed-in activity follows the account after clearing browser storage", as
   await page.goto(base + "/history?tab=requests");
   await button(page, "Allow preferences").click();
   await field(page, "Email address").fill(email);
+  await field(page, "Display name").fill("Demo customer");
+  await field(page, "Age").fill("21");
   await field(page, "Password").fill(password);
   await button(page, "Sign in").click();
   await expect(page.locator(".activity")).toContainText("Test console");

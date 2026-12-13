@@ -524,6 +524,17 @@ select option {
 textarea {
   resize: vertical;
 }
+.profileFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(82px, 26%, 110px);
+  gap: 7px 12px;
+}
+.profileFields small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
 .field {
   position: relative;
   min-width: 0;

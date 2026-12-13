@@ -9,6 +9,7 @@ import {
 import { KeyRound, ArrowRight } from "lucide-react";
 import AccessFrame from "../components/AccessFrame";
 import Field from "../components/Field";
+import ProfileFields from "../components/ProfileFields";
 import { useAuth } from "../context/AuthContext";
 import { useUI } from "../context/UIContext";
 import { passwordHint, passwordIssue } from "../utils/validators";
@@ -266,14 +267,7 @@ function AccessForm() {
             <p>Enter your account email to request a reset link.</p>
           )}
           <form onSubmit={submit} className="stack" aria-busy={pending}>
-            {mode === "signup" && (
-              <Field
-                name="name"
-                autoComplete="name"
-                label="Display name"
-                maxLength={80}
-              />
-            )}
+            {(mode === "login" || mode === "signup") && <ProfileFields />}
             {!finish && (
               <Field
                 name="email"

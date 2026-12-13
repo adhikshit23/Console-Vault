@@ -46,7 +46,7 @@ async function setup(t) {
     };
   }
   async function create(email) {
-    await api("signup", { name: "Test", email });
+    await api("signup", { name: "Test", email, age: 24 });
     return api("verify", { token: link(), password });
   }
   const link = () => new URL(outbox.at(-1).url).hash.slice(1);
@@ -56,7 +56,7 @@ const email = "test@example.test",
   password = "A long test password 42";
 test("mail verification, cookie, profile, password rotation, logout, reset, expiry and deletion", async (t) => {
   const { api, db, create, link } = await setup(t);
-  await api("signup", { name: "Test", email });
+  await api("signup", { name: "Test", email, age: 24 });
   await api("verify", { token: link(), password: "too short" }, "", 400);
   const first = await api("verify", { token: link(), password });
   assert.match(first.flags, /HttpOnly; SameSite=Lax/);
@@ -65,13 +65,24 @@ test("mail verification, cookie, profile, password rotation, logout, reset, expi
     /^argon2id-v1/,
   );
   await api("verify", { token: link(), password }, "", 400);
-  await api("signup", { name: "Other", email: email.toUpperCase() }, "", 409);
-  await api("login", { email, password: "incorrect" }, "", 403);
-  const second = await api("login", { email, password });
+  await api(
+    "signup",
+    { name: "Other", age: 19, email: email.toUpperCase() },
+    "",
+    409,
+  );
+  await api(
+    "login",
+    { email, name: "Wrong", age: 20, password: "incorrect" },
+    "",
+    403,
+  );
+  const second = await api("login", { email, password, name: "Test", age: 24 });
   await api("logout", {}, second.cookie);
   assert.equal((await api("session", null, second.cookie)).user, null);
   assert.equal(
-    (await api("profile", { name: " Updated " }, first.cookie)).user.name,
+    (await api("profile", { name: " Updated ", age: 25 }, first.cookie)).user
+      .name,
     "Updated",
   );
   await api("password", { current: "wrong", password }, first.cookie, 403);
@@ -85,13 +96,46 @@ test("mail verification, cookie, profile, password rotation, logout, reset, expi
   await api("reset", { token: link(), password });
   await api("reset", { token: link(), password }, "", 400);
   await api("orders", null, changed.cookie, 401);
-  const third = await api("login", { email, password });
+  const third = await api("login", { email, password, name: "Test", age: 24 });
   await db.run("UPDATE sessions SET expires=0");
   await api("orders", null, third.cookie, 401);
-  const fourth = await api("login", { email, password });
+  const fourth = await api("login", { email, password, name: "Test", age: 24 });
   await api("delete", { current: password }, fourth.cookie);
   await api("orders", null, fourth.cookie, 401);
   assert.equal((await db.one("SELECT count(*) AS n FROM users")).n, 0);
+});
+test("only a successful login updates the account's private age and display name", async (t) => {
+  const { api, db, link, outbox } = await setup(t);
+  for (const age of [undefined, 0, 126, "2.5"]) {
+    await api("signup", { name: "Sample", email, age }, "", 400);
+  }
+  assert.equal(outbox.length, 0);
+  await api("signup", { name: "Sample", email, age: "19" });
+  const first = await api("verify", { token: link(), password });
+  assert.equal(first.user.age, 19);
+  const login = { email, password, name: "  Mira Singh  ", age: "21" };
+  await api("login", { ...login, password: "incorrect" }, "", 403);
+  await api("login", { ...login, age: "3e1" }, "", 400);
+  await api("login", { ...login, name: " " }, "", 400);
+  await api("profile", { name: "Mira", age: -1 }, first.cookie, 400);
+  assert.deepEqual(await db.one("SELECT name, age FROM users"), {
+    name: "Sample",
+    age: 19,
+  });
+  // Existing profiles created before the migration have no age.
+  await db.run("UPDATE users SET age=NULL");
+  const next = await api("login", login);
+  assert.equal(next.user.name, "Mira Singh");
+  assert.equal(next.user.age, 21);
+  assert.deepEqual((await api("session", null, next.cookie)).user, next.user);
+  assert.equal((await api("session")).user, null);
+  await api("profile", { name: "Mira", age: 22 }, next.cookie);
+  assert.equal((await api("session", null, next.cookie)).user.age, 22);
+  await api("forgot", { email });
+  assert.equal(
+    (await db.one("SELECT age FROM links WHERE purpose='reset'")).age,
+    null,
+  );
 });
 test("server pricing, cross-user isolation and cascading deletion", async (t) => {
   const { api, create, db } = await setup(t);
@@ -121,16 +165,17 @@ test("validation, message storage, link expiry, cross-site rejection and rate li
   assert.equal((await db.one("SELECT message FROM messages")).message, "hello");
   await api(
     "signup",
-    { name: "Test", email },
+    { name: "Test", email, age: 24 },
     "",
     403,
     "https://other.example",
   );
-  await api("signup", { name: "Test", email });
+  await api("signup", { name: "Test", email, age: 24 });
   await db.run("UPDATE links SET expires=0");
   await api("verify", { token: link(), password }, "", 400);
-  for (let i = 0; i < 8; i++) await api("login", { email, password }, "", 403);
-  await api("login", { email, password }, "", 429);
+  for (let i = 0; i < 8; i++)
+    await api("login", { email, password, name: "Test", age: 24 }, "", 403);
+  await api("login", { email, password, name: "Test", age: 24 }, "", 429);
 });
 test("cart migration ignores bogus rows and merges by stock ID", () => {
   const rows = restoreCart([
@@ -145,7 +190,7 @@ test("cart migration ignores bogus rows and merges by stock ID", () => {
 });
 test("one-time links remain single use during simultaneous submissions", async (t) => {
   const { api, link } = await setup(t);
-  await api("signup", { email, name: "User" });
+  await api("signup", { email, name: "User", age: 21 });
   const data = { token: link(), password };
   const outcomes = await Promise.allSettled([
     api("verify", data),

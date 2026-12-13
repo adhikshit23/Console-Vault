@@ -28,6 +28,18 @@ function emailOf(value) {
   requireThat(validEmail(email), "Enter a valid email address.");
   return email;
 }
+function profileFields(data) {
+  const name = clean(data.name, "display name", 80);
+  const age =
+    typeof data.age === "string" && /^\d{1,3}$/.test(data.age)
+      ? Number(data.age)
+      : data.age;
+  requireThat(
+    Number.isInteger(age) && age >= 1 && age <= 125,
+    "Enter your age in whole years from 1 to 125.",
+  );
+  return { name, age };
+}
 async function body(req) {
   requireThat(
     req.headers["content-type"]?.split(";")[0] === "application/json",
@@ -74,6 +86,7 @@ const profile = (user) => ({
   id: user.id,
   email: user.email,
   name: user.name,
+  age: user.age ?? null,
   hasPassword: Boolean(user.password),
 });
 export function createApi({
@@ -273,32 +286,44 @@ export function createApi({
         await throttle(route + ":" + email, route === "login" ? 8 : 5);
         const user = await byEmail(email);
         if (route === "login") {
+          const details = profileFields(data);
           const ok = await correct(data.password, user?.password);
           requireThat(ok, loginError, 403);
           const result = await db.transaction(async (tx) => {
             const fresh = await byEmail(email, tx);
             requireThat(fresh?.password === user.password, loginError, 403);
+            if (details.name !== fresh.name || details.age !== fresh.age) {
+              await tx.run(
+                "UPDATE users SET name=?, age=? WHERE id=?",
+                details.name,
+                details.age,
+                fresh.id,
+              );
+            }
             await tx.run(
               "DELETE FROM limits WHERE id=?",
               digest(route + ":" + email),
             );
-            return issue(tx, fresh);
+            return issue(tx, { ...fresh, ...details });
           });
           return json(setSession(result));
         }
         const purpose = route === "signup" ? "verify" : "reset";
-        const name =
-          purpose === "verify" ? clean(data.name, "name", 80) : user?.name;
+        const { name, age } =
+          purpose === "verify"
+            ? profileFields(data)
+            : { name: user?.name, age: null };
         if (purpose === "verify") requireThat(!user, existing, 409);
         if (name) {
           const raw = token(),
             id = digest(raw);
           await db.run(
-            "INSERT INTO links (id,email,purpose,name,expires) VALUES(?,?,?,?,?)",
+            "INSERT INTO links (id,email,purpose,name,age,expires) VALUES(?,?,?,?,?,?)",
             id,
             email,
             purpose,
             name,
+            age,
             Date.now() + 1800000,
           );
           try {
@@ -343,10 +368,11 @@ export function createApi({
           if (route === "verify") {
             requireThat(!user, existing, 409);
             await tx.run(
-              "INSERT INTO users(id,email,name,password) VALUES(?,?,?,?)",
+              "INSERT INTO users(id,email,name,age,password) VALUES(?,?,?,?,?)",
               randomUUID(),
               link.email,
               link.name,
+              link.age,
               password,
             );
             await tx.run("DELETE FROM links WHERE email=?", link.email);
@@ -379,9 +405,14 @@ export function createApi({
         return json(await db.transaction((tx) => handler(tx, user, data)));
       }
       if (route === "profile") {
-        const name = clean(data.name, "display name", 80);
-        await db.run("UPDATE users SET name=? WHERE id=?", name, user);
-        return json({ user: profile({ ...current, name }) });
+        const { name, age } = profileFields(data);
+        await db.run(
+          "UPDATE users SET name=?, age=? WHERE id=?",
+          name,
+          age,
+          user,
+        );
+        return json({ user: profile({ ...current, name, age }) });
       }
       if (route === "password" || route === "delete") {
         await throttle("sensitive:" + user, 8);

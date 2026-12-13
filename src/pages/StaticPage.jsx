@@ -81,8 +81,9 @@ const content = {
     <>
       <h2>Accounts and orders</h2>
       <p>
-        The store keeps your display name, email, password hash or Google
-        account identifier, sessions and demo orders on its server. When you
+        The store keeps your display name, age, email, password hash or Google
+        account identifier, sessions and demo orders on its server. Your age
+        stays private. Email sign-in updates your display name and age. When you
         sign in, it also stores your cart and saved items, cart changes, sale
         and rental listings, listing changes and rental requests. Removing a
         listing keeps its history. Account deletion removes all of these account

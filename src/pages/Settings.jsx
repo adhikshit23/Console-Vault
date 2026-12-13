@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Field from "../components/Field";
+import ProfileFields from "../components/ProfileFields";
 import Dialog from "../components/Dialog";
 import { useAuth } from "../context/AuthContext";
 import { useUI } from "../context/UIContext";
@@ -49,13 +50,7 @@ export default function Settings() {
     <section className="narrow stack">
       <h1>Profile and security</h1>
       <form className="panel glass stack" onSubmit={submit("profile")}>
-        <Field
-          name="name"
-          label="Display name"
-          defaultValue={user.name}
-          maxLength={80}
-          autoComplete="name"
-        />
+        <ProfileFields user={user} />
         <p>{user.email} · Verified email</p>
         {error.profile && <p role="alert">{error.profile}</p>}
         <button className="primary" disabled={pending}>

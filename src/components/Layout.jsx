@@ -183,10 +183,11 @@ function Header() {
             <button
               className="account"
               aria-label={"Account options for " + user.name}
+              title={user.name}
               onClick={() => open("account")}
             >
               <User />
-              <span>{user.name.split(" ")[0]}</span>
+              <span dir="auto">{user.name}</span>
             </button>
           ) : (
             <Link className="button account" to="/login" aria-label="Sign in">

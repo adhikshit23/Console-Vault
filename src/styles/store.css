@@ -91,7 +91,7 @@
   height: 18px;
 }
 .account span {
-  max-width: 90px;
+  max-width: clamp(90px, 100vw - 1150px, 172px);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1023,5 +1023,22 @@ footer {
 @media (max-width: 730px) {
   .stack.mobileNav > a {
     text-decoration: none;
+  }
+  .actions button.account {
+    width: auto;
+    padding-inline: 10px;
+  }
+  .actions button.account span {
+    display: block;
+    max-width: clamp(64px, 90vw - 415px, 140px);
+    font-size: 13px;
+  }
+}
+@media (max-width: 545px) {
+  .navInner:has(button.account) .brand > span {
+    display: none;
+  }
+  .actions button.account span {
+    max-width: clamp(72px, 100vw - 260px, 140px);
   }
 }
